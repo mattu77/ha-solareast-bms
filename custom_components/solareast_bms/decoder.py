@@ -85,6 +85,8 @@ def decode_main(r: list[int]) -> dict[str, Any]:
         "temp_min_pack": r[86],
         "temp_avg": _temp(r[91]),
         "pack_soc_max": r[92],
+        "_soc_top": r[92:97],
+        "_soc_top_idx_a": r[97:100],
         "raw_1": r[1],
         "raw_2": r[2],
         "raw_3": r[3],
@@ -105,6 +107,13 @@ def decode_aux(r: list[int]) -> dict[str, Any]:
     """Decode input registers 100-199 (index = address - 100)."""
     d: dict[str, Any] = {
         "pack_soc_min": r[7],
+        "_soc_top_idx_b": r[0:2],
+        "_soc_low": r[7:12],
+        "_soc_low_idx": r[12:17],
+        "_soh_top": r[23:28],
+        "_soh_top_idx": r[28:33],
+        "_soh_low": r[38:43],
+        "_soh_low_idx": r[43:48],
         "pack_soh_max": r[23],
         "pack_soh_min": r[38],
         "cycles": r[81],
@@ -309,3 +318,108 @@ class SocEstimator:
             "method": method,
         }
         return self.soc
+
+
+# --- per-pack overview (used by the dashboard card) ------------------------
+CELLS_PER_PACK = 16
+TEMPS_PER_PACK = 4
+
+
+def _pack_values(data: dict[str, Any], kind: str) -> dict[int, int]:
+    """Per-pack SOC or SOH from the BMS's top-5 / bottom-5 lists."""
+    out: dict[int, int] = {}
+    if kind == "soc":
+        pairs = [
+            (data.get("_soc_top", []), list(data.get("_soc_top_idx_a", [])) + list(data.get("_soc_top_idx_b", []))),
+            (data.get("_soc_low", []), data.get("_soc_low_idx", [])),
+        ]
+    else:
+        pairs = [
+            (data.get("_soh_top", []), data.get("_soh_top_idx", [])),
+            (data.get("_soh_low", []), data.get("_soh_low_idx", [])),
+        ]
+    for values, indexes in pairs:
+        for value, index in zip(values, indexes):
+            if index:
+                out[index] = value
+    return out
+
+
+def _level(value: float | None, alarm: AlarmDef, state: str, trip: list[int], release: list[int]) -> int:
+    if value is None:
+        return 0
+    t, _ = alarm_thresholds(alarm, state, trip, release)
+    hits = [i + 1 for i in range(3) if (value >= t[i] if alarm.high else value <= t[i])]
+    return max(hits, default=0)
+
+
+def build_overview(
+    data: dict[str, Any], trip: list[int] | None, release: list[int] | None
+) -> dict[str, Any]:
+    """Everything the dashboard card needs, in one structure."""
+    state = data.get("battery_state", "standing")
+    cells = sorted((int(k[5:]), v) for k, v in data.items() if k.startswith("cell_") and k[5:].isdigit())
+    temps = sorted((int(k[5:]), v) for k, v in data.items() if k.startswith("temp_") and k[5:].isdigit())
+    soc, soh = _pack_values(data, "soc"), _pack_values(data, "soh")
+    packs = []
+    for p in range(len(cells) // CELLS_PER_PACK):
+        pc = [v for _, v in cells[p * CELLS_PER_PACK : (p + 1) * CELLS_PER_PACK]]
+        pt = [v for _, v in temps[p * TEMPS_PER_PACK : (p + 1) * TEMPS_PER_PACK] if v is not None]
+        issues: list[dict[str, Any]] = []
+        if trip is not None and release is not None:
+            checks = (
+                ("cell_overvoltage", max(pc)),
+                ("cell_undervoltage", min(pc)),
+                ("cell_overtemperature", max(pt, default=None)),
+                ("cell_undertemperature", min(pt, default=None)),
+                ("cell_voltage_difference", max(pc) - min(pc)),
+                ("temperature_difference", (max(pt) - min(pt)) if pt else None),
+            )
+            for key, value in checks:
+                level = _level(value, ALARM_BY_KEY[key], state, trip, release)
+                if level:
+                    issues.append({"key": key, "name": ALARM_BY_KEY[key].name, "level": level})
+        packs.append(
+            {
+                "pack": p + 1,
+                "first_cell": p * CELLS_PER_PACK + 1,
+                "voltage": round(sum(pc), 2),
+                "cell_min": min(pc),
+                "cell_max": max(pc),
+                "cells": pc,
+                "temps": pt,
+                "soc": soc.get(p + 1),
+                "soh": soh.get(p + 1),
+                "level": max((i["level"] for i in issues), default=0),
+                "issues": issues,
+            }
+        )
+    alarms = []
+    for alarm in ALARMS:
+        level_name = data.get(f"alarm_{alarm.key}")
+        level = LEVELS.index(level_name) if level_name in LEVELS else 0
+        if level:
+            value = alarm.value(data)
+            alarms.append(
+                {
+                    "key": alarm.key,
+                    "name": alarm.name,
+                    "level": level,
+                    "value": None if value is None else round(value, 3),
+                    "unit": alarm.unit,
+                }
+            )
+    keys = (
+        "soc", "soc_estimated", "soh", "pack_voltage", "current", "power", "battery_state",
+        "cell_min_voltage", "cell_max_voltage", "cell_voltage_delta", "cell_min_number", "cell_max_number",
+        "temp_min", "temp_max", "temp_avg", "cycles",
+    )
+    out = {k: data.get(k) for k in keys}
+    out.update(packs=packs, alarms=alarms, alarms_known=trip is not None and release is not None)
+    if trip is not None and release is not None:
+        # per-cell limits so the card can colour each cell by its own state
+        out["cell_limits"] = {
+            "under": alarm_thresholds(ALARM_BY_KEY["cell_undervoltage"], state, trip, release)[0],
+            "over": alarm_thresholds(ALARM_BY_KEY["cell_overvoltage"], state, trip, release)[0],
+        }
+    return out

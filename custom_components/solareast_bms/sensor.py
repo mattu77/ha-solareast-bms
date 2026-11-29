@@ -114,6 +114,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     coordinator: SolarEastCoordinator = entry.runtime_data
     entities: list[SensorEntity] = [SolarEastSensor(coordinator, d) for d in SENSORS]
     entities.append(EstimatedSocSensor(coordinator))
+    entities.append(OverviewSensor(coordinator))
     entities.extend(AlarmLevelSensor(coordinator, a.key) for a in ALARMS)
     async_add_entities(entities)
 
@@ -228,3 +229,26 @@ class AlarmLevelSensor(SolarEastEntity, SensorEntity):
                 attrs[f"class_{i + 1}_trip"] = round(trip[i], 3)
                 attrs[f"class_{i + 1}_release"] = round(release[i], 3)
         return attrs
+
+
+class OverviewSensor(SolarEastEntity, SensorEntity):
+    """Carries the whole battery picture in its attributes for the dashboard card."""
+
+    _attr_name = "Battery overview"
+    _attr_icon = "mdi:battery-charging-high"
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = ["charging", "discharging", "standing"]
+    _attr_translation_key = "battery_state"
+    # Large and fast-changing: keep it out of the recorder database.
+    _unrecorded_attributes = frozenset({"packs", "alarms", "cell_limits"})
+
+    def __init__(self, coordinator: SolarEastCoordinator) -> None:
+        super().__init__(coordinator, "overview")
+
+    @property
+    def native_value(self) -> str | None:
+        return self.coordinator.data.get("battery_state")
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"solareast_overview": True, **(self.coordinator.data.get("overview") or {})}

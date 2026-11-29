@@ -75,8 +75,33 @@ def test_soc():
     assert out[-1][2] >= out[0][2]  # it was charging the whole time
 
 
+def test_overview():
+    d = test_blocks()
+    d.update(dec.decode_cells(fx["cells"]))
+    d.update(dec.decode_temps(fx["temps"]))
+    for a in dec.ALARMS:
+        d[f"alarm_{a.key}"] = "none"
+    o = dec.build_overview(d, fx["trip"], fx["release"])
+    assert len(o["packs"]) == 5 and all(len(p["cells"]) == 16 and len(p["temps"]) == 4 for p in o["packs"])
+    assert [p["soc"] for p in o["packs"]] == [d["soc"]] * 5 and o["alarms"] == []
+    # the fixture's cell block was captured ~80 minutes before its main block
+    assert abs(sum(p["voltage"] for p in o["packs"]) - d["pack_voltage"]) < 8
+    assert all(p["level"] == 0 for p in o["packs"])
+    # one weak cell in pack 4 and an active stack-level alarm
+    d["cell_60"] = 2.75
+    d["alarm_cell_undervoltage"] = "class_2"
+    o = dec.build_overview(d, fx["trip"], fx["release"])
+    assert [p["level"] for p in o["packs"]] == [0, 0, 0, 3, 0]  # 2.75 V also trips the 300 mV difference limits
+    assert o["packs"][3]["issues"][0]["key"] == "cell_undervoltage" and o["packs"][3]["issues"][0]["level"] == 2
+    assert o["alarms"][0]["name"] == "Cell under-voltage" and o["alarms"][0]["level"] == 2
+    # no thresholds yet: still builds, without pack alarm levels
+    assert dec.build_overview(d, None, None)["alarms_known"] is False
+    return o
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
             fn()
             print("ok", name)
+

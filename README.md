@@ -56,8 +56,44 @@ time. The interval can be changed under *Configure*.
 * Every cell voltage and every temperature sensor (diagnostic entities,
   created once the pack size is known)
 * Alarms – see below
+* `Battery overview` – feeds the dashboard card
 * Unconfirmed and unknown registers as diagnostic entities, most of them
   disabled by default
+
+## Battery card
+
+The integration ships its own dashboard card and loads it automatically; no
+resource has to be added by hand.
+
+![Battery card](docs/card.png)
+
+Add it from the card picker (**SolarEast battery**) or in YAML:
+
+```yaml
+type: custom:solareast-battery-card
+# both optional:
+entity: sensor.<battery>_battery_overview
+title: Battery
+```
+
+* The battery symbol is filled to the **estimated** state of charge; the
+  dashed line marks the BMS's own figure, and a note appears when the two
+  disagree by 15 points or more.
+* One tile per pack with its voltage, state of charge, temperature range and
+  a bar for each of its cells. All bars share one scale, so packs can be
+  compared; the outlined bars are the lowest and highest cell of the stack.
+* Alarms are listed under the gauge. A pack with a problem gets a coloured
+  edge and background, and each cell is coloured by its own voltage against
+  the BMS's cell limits (amber, orange, red for 1st, 2nd, 3rd class).
+
+![Battery card with an alarm](docs/card-alarm.png)
+
+The screenshots are rendered from test data (the alarm one is simulated).
+After updating the integration, reload the browser page once so the new card
+version is loaded.
+
+The card reads everything from the `Battery overview` sensor, whose large
+attributes are excluded from the recorder.
 
 ## Alarms
 

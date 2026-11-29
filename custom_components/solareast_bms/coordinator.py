@@ -26,6 +26,7 @@ from .decoder import (
     BLOCK_TRIP,
     LEVELS,
     SocEstimator,
+    build_overview,
     decode_aux,
     decode_cells,
     decode_main,
@@ -146,4 +147,5 @@ class SolarEastCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._values["alarm_any"] = bool(active)
             self._values["active_alarms"] = ", ".join(active) if active else "None"
             self._values["active_alarm_list"] = active
+        self._values["overview"] = build_overview(self._values, self.trip, self.release)
         return dict(self._values)

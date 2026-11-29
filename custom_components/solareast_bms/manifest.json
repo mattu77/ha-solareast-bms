@@ -6,6 +6,8 @@
   ],
   "config_flow": true,
   "dependencies": [
+    "frontend",
+    "http",
     "network"
   ],
   "dhcp": [
@@ -18,5 +20,5 @@
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/mattu77/ha-solareast-bms/issues",
   "requirements": [],
-  "version": "0.1.0"
+  "version": "0.2.0"
 }
