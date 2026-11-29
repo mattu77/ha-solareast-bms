@@ -1,0 +1,22 @@
+{
+  "domain": "solareast_bms",
+  "name": "SolarEast PowerCool BMS",
+  "codeowners": [
+    "@mattu77"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "network"
+  ],
+  "dhcp": [
+    {
+      "hostname": "espressif"
+    }
+  ],
+  "documentation": "https://github.com/mattu77/ha-solareast-bms",
+  "integration_type": "device",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/mattu77/ha-solareast-bms/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}

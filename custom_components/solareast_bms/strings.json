@@ -1,0 +1,72 @@
+{
+  "config": {
+    "flow_title": "SolarEast BMS {serial} ({host})",
+    "step": {
+      "user": {
+        "title": "SolarEast PowerCool BMS",
+        "description": "How do you want to find the battery?",
+        "menu_options": {
+          "manual": "Enter the IP address",
+          "scan": "Scan the local network"
+        }
+      },
+      "manual": {
+        "title": "Battery address",
+        "description": "IP address of the battery's Wi-Fi module (Modbus TCP).",
+        "data": { "host": "IP address", "port": "Port" }
+      },
+      "scan": {
+        "title": "Batteries found",
+        "data": { "host": "Battery" }
+      },
+      "confirm": {
+        "title": "SolarEast battery found",
+        "description": "Add the battery with serial {serial} at {host}?"
+      }
+    },
+    "error": {
+      "cannot_connect": "No Modbus answer from that address. The battery answers only about once every 30 seconds; wait a minute and try again.",
+      "not_solareast": "A Modbus device answered, but it does not identify as a SolarEast battery."
+    },
+    "abort": {
+      "already_configured": "This battery is already configured.",
+      "cannot_connect": "The device did not answer.",
+      "not_solareast": "The device is not a SolarEast battery.",
+      "no_devices_found": "No SolarEast battery was found on the local network. Try entering the IP address manually."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "SolarEast BMS options",
+        "data": {
+          "min_request_interval": "Seconds between requests",
+          "capacity_ah": "Battery capacity (Ah), used by the estimated state of charge",
+          "cell_resistance_mohm": "Effective cell resistance (mΩ), used by the estimated state of charge"
+        },
+        "data_description": {
+          "min_request_interval": "The battery's Wi-Fi module stops answering when asked more often than about every 30 seconds."
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "alarm_level": {
+        "state": {
+          "none": "No alarm",
+          "class_1": "1st class alarm",
+          "class_2": "2nd class alarm",
+          "class_3": "3rd class alarm"
+        }
+      },
+      "battery_state": {
+        "state": {
+          "charging": "Charging",
+          "discharging": "Discharging",
+          "standing": "Standing"
+        }
+      }
+    }
+  }
+}
