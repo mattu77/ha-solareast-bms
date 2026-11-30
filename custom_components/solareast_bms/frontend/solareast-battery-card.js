@@ -5,6 +5,7 @@
  *   type: custom:solareast-battery-card
  *   entity: sensor.<battery>_battery_overview   # optional, auto-detected
  *   title: Battery                               # optional
+ *   scale: 1.1                                   # optional size factor (default 1.1)
  *
  * Part of ha-solareast-bms, GPL-3.0.
  */
@@ -32,54 +33,54 @@ function findOverview(hass) {
 
 const STYLE = `
   :host { display: block; }
-  ha-card { padding: 16px; }
-  .head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  ha-card { font-size: calc(100% * var(--k)); padding: calc(16px * var(--k)); }
+  .head { display: flex; align-items: center; gap: calc(8px * var(--k)); flex-wrap: wrap; margin-bottom: calc(12px * var(--k)); }
   .title { font-size: 1.25em; font-weight: 500; flex: 1 1 auto; min-width: 0; }
-  .chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; border-radius: 999px;
+  .chip { display: inline-flex; align-items: center; gap: calc(4px * var(--k)); padding: 2px calc(10px * var(--k)); border-radius: calc(999px * var(--k));
           font-size: 0.85em; line-height: 1.8; white-space: nowrap;
           background: var(--secondary-background-color); color: var(--primary-text-color); }
-  .chip ha-icon { --mdc-icon-size: 16px; }
+  .chip ha-icon { --mdc-icon-size: calc(16px * var(--k)); }
   .chip.alarm { color: #fff; font-weight: 500; }
-  .top { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
-  .gauge { flex: 1 1 220px; min-width: 200px; }
-  .shell { position: relative; height: 54px; border: 2px solid var(--primary-text-color); border-radius: 8px;
-           margin-right: 8px; opacity: 0.95; }
-  .shell::after { content: ""; position: absolute; right: -9px; top: 16px; width: 6px; height: 18px;
-                  background: var(--primary-text-color); border-radius: 0 3px 3px 0; }
-  .fill { position: absolute; left: 2px; top: 2px; bottom: 2px; border-radius: 4px; transition: width 0.6s; }
+  .top { display: flex; gap: calc(16px * var(--k)); align-items: center; flex-wrap: wrap; }
+  .gauge { flex: 1 1 calc(220px * var(--k)); min-width: calc(200px * var(--k)); }
+  .shell { position: relative; height: calc(54px * var(--k)); border: 2px solid var(--primary-text-color); border-radius: calc(8px * var(--k));
+           margin-right: calc(8px * var(--k)); opacity: 0.95; }
+  .shell::after { content: ""; position: absolute; right: -9px; top: calc(16px * var(--k)); width: calc(6px * var(--k)); height: calc(18px * var(--k));
+                  background: var(--primary-text-color); border-radius: 0 calc(3px * var(--k)) calc(3px * var(--k)) 0; }
+  .fill { position: absolute; left: 2px; top: 2px; bottom: 2px; border-radius: calc(4px * var(--k)); transition: width 0.6s; }
   .marker { position: absolute; top: -5px; bottom: -5px; width: 0; border-left: 2px dashed var(--primary-text-color); }
   .big { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-         font-size: 1.5em; font-weight: 600; text-shadow: 0 0 4px var(--card-background-color, #fff); }
-  .legend { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 6px;
+         font-size: 1.5em; font-weight: 600; text-shadow: 0 0 calc(4px * var(--k)) var(--card-background-color, #fff); }
+  .legend { display: flex; justify-content: space-between; gap: calc(8px * var(--k)); flex-wrap: wrap; margin-top: calc(6px * var(--k));
             font-size: 0.85em; color: var(--secondary-text-color); }
   .legend b { color: var(--primary-text-color); font-weight: 500; }
-  .dash { display: inline-block; width: 0; height: 10px; border-left: 2px dashed var(--primary-text-color);
-          margin-right: 5px; vertical-align: -1px; }
-  .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; }
-  .stats { flex: 1 1 200px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; }
+  .dash { display: inline-block; width: 0; height: calc(10px * var(--k)); border-left: 2px dashed var(--primary-text-color);
+          margin-right: calc(5px * var(--k)); vertical-align: -1px; }
+  .swatch { display: inline-block; width: calc(10px * var(--k)); height: calc(10px * var(--k)); border-radius: 2px; margin-right: calc(5px * var(--k)); }
+  .stats { flex: 1 1 calc(200px * var(--k)); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(6px * var(--k)) calc(12px * var(--k)); }
   .stat .k { font-size: 0.8em; color: var(--secondary-text-color); }
   .stat .v { font-size: 1.05em; font-weight: 500; }
-  .alarms { margin-top: 12px; display: flex; flex-direction: column; gap: 4px; }
-  .alarmrow { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 6px;
-              border-left: 4px solid; background: var(--secondary-background-color); font-size: 0.92em; }
+  .alarms { margin-top: calc(12px * var(--k)); display: flex; flex-direction: column; gap: calc(4px * var(--k)); }
+  .alarmrow { display: flex; align-items: center; gap: calc(8px * var(--k)); padding: calc(6px * var(--k)) calc(10px * var(--k)); border-radius: calc(6px * var(--k));
+              border-left: calc(4px * var(--k)) solid; background: var(--secondary-background-color); font-size: 0.92em; }
   .alarmrow .n { flex: 1 1 auto; font-weight: 500; }
   .alarmrow .c { color: var(--secondary-text-color); white-space: nowrap; }
-  .packs { margin-top: 14px; display: grid; gap: 8px;
+  .packs { margin-top: calc(14px * var(--k)); display: grid; gap: calc(8px * var(--k));
            grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
-  .pack { border: 1px solid var(--divider-color); border-left-width: 4px; border-radius: 8px; padding: 8px 10px; }
+  .pack { border: 1px solid var(--divider-color); border-left-width: calc(4px * var(--k)); border-radius: calc(8px * var(--k)); padding: calc(8px * var(--k)) calc(10px * var(--k)); }
   .pack.bad { background: color-mix(in srgb, var(--lvl) 10%, transparent); }
-  .packhead { display: flex; align-items: baseline; gap: 8px; }
+  .packhead { display: flex; align-items: baseline; gap: calc(8px * var(--k)); }
   .packhead .name { font-weight: 600; flex: 1 1 auto; }
   .packhead .pv { font-size: 0.9em; color: var(--secondary-text-color); white-space: nowrap; }
-  .packhead ha-icon { --mdc-icon-size: 18px; align-self: center; }
-  .cells { display: flex; align-items: flex-end; gap: 2px; height: 44px; margin: 6px 0 4px; }
-  .cell { flex: 1 1 0; min-width: 3px; border-radius: 2px 2px 0 0; background: var(--primary-color); opacity: 0.85; }
+  .packhead ha-icon { --mdc-icon-size: calc(18px * var(--k)); align-self: center; }
+  .cells { display: flex; align-items: flex-end; gap: 2px; height: calc(44px * var(--k)); margin: calc(6px * var(--k)) 0 calc(4px * var(--k)); }
+  .cell { flex: 1 1 0; min-width: calc(3px * var(--k)); border-radius: 2px 2px 0 0; background: var(--primary-color); opacity: 0.85; }
   .cell.lo, .cell.hi { opacity: 1; outline: 1px solid var(--primary-text-color); outline-offset: -1px; }
-  .packfoot { display: flex; justify-content: space-between; gap: 8px; font-size: 0.8em;
+  .packfoot { display: flex; justify-content: space-between; gap: calc(8px * var(--k)); font-size: 0.8em;
               color: var(--secondary-text-color); flex-wrap: wrap; }
-  .issue { margin-top: 4px; font-size: 0.82em; font-weight: 500; }
-  .note { margin-top: 10px; font-size: 0.8em; color: var(--secondary-text-color); }
-  .missing { padding: 8px; color: var(--secondary-text-color); }
+  .issue { margin-top: calc(4px * var(--k)); font-size: 0.82em; font-weight: 500; }
+  .note { margin-top: calc(10px * var(--k)); font-size: 0.8em; color: var(--secondary-text-color); }
+  .missing { padding: calc(8px * var(--k)); color: var(--secondary-text-color); }
 `;
 
 class SolarEastBatteryCard extends HTMLElement {
@@ -117,6 +118,8 @@ class SolarEastBatteryCard extends HTMLElement {
     const id = this._entityId();
     const st = id && hass ? hass.states[id] : undefined;
     const title = esc((this._config && this._config.title) || "Battery");
+    const scale = clamp(Number((this._config && this._config.scale) || 1.1) || 1.1, 0.5, 3);
+    this.style.setProperty("--k", String(scale));
     if (!st || st.state === "unavailable" || !st.attributes.solareast_overview) {
       this.shadowRoot.innerHTML = `<style>${STYLE}</style><ha-card><div class="head"><div class="title">${title}</div></div>
         <div class="missing">${

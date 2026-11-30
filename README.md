@@ -73,9 +73,10 @@ Add it from the card picker (**SolarEast battery**) or in YAML:
 
 ```yaml
 type: custom:solareast-battery-card
-# both optional:
+# all optional:
 entity: sensor.<battery>_battery_overview
 title: Battery
+scale: 1.1   # size of text and graphics; 1 = compact, default 1.1
 ```
 
 * The battery symbol is filled to the **estimated** state of charge; the
