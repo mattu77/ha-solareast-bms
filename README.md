@@ -34,11 +34,12 @@ block per 30 s in rotation:
 | Data | Refreshed about every |
 |---|---|
 | Voltage, current, SOC, highest/lowest cells and temperatures, alarms | 1 minute |
-| Energy counters, cycle count, bus voltage | 3 minutes |
-| All individual cell voltages | 3 minutes |
-| All individual temperature sensors | 3 minutes |
+| Energy counters, cycle count, bus voltage | 4 minutes |
+| All individual cell voltages | 4 minutes |
+| All individual temperature sensors | 4 minutes |
+| Current limits | 4 minutes |
 
-After adding the battery it takes about three minutes until every entity has
+After adding the battery it takes about four minutes until every entity has
 a value. Do not run a second Modbus client against the battery at the same
 time. The interval can be changed under *Configure*.
 
@@ -53,6 +54,7 @@ time. The interval can be changed under *Configure*.
 * BMS circuit board temperature and supply voltage
 * Cycle count, accumulated charging / discharging energy, single charging
   energy
+* Charge and discharge current limit (**unconfirmed**, see the register map)
 * Every cell voltage and every temperature sensor (diagnostic entities,
   created once the pack size is known)
 * Alarms – see below
@@ -158,7 +160,10 @@ good. Temperature is not compensated.
 | 1000… | individual cell voltages, mV | confirmed |
 | 1512… | individual temperatures, (x−1000)/10 °C | confirmed |
 
-Holding registers (function 3): 1400–1472 alarm thresholds and 1600–1672
+Holding registers (function 3): 1138 / 1139 charge / discharge current limit,
+0.01 A (**guess**: they read 50 A / 50 A while the BMS allowed 50 A, but they
+sit among configuration values and may be fixed maximums, not the live
+limits sent to the inverter); 1400–1472 alarm thresholds and 1600–1672
 their release values, in groups of three (1st / 2nd / 3rd class): pack
 over/under-voltage, cell over/under-voltage, three sets of cell
 over/under-temperature, hardware temperatures, charge/discharge

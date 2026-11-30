@@ -20,6 +20,7 @@ from .decoder import (
     ALARMS,
     BLOCK_AUX,
     BLOCK_CELLS,
+    BLOCK_LIMITS,
     BLOCK_MAIN,
     BLOCK_RELEASE,
     BLOCK_TEMPS,
@@ -29,6 +30,7 @@ from .decoder import (
     build_overview,
     decode_aux,
     decode_cells,
+    decode_limits,
     decode_main,
     decode_temps,
     evaluate_alarms,
@@ -37,8 +39,8 @@ from .modbus import ModbusError, ModbusNoAnswer, SolarEastClient
 
 _LOGGER = logging.getLogger(__name__)
 
-STARTUP = ["main", "aux", "trip", "release", "cells", "temps"]
-ROTATION = ["main", "aux", "main", "cells", "main", "temps"]
+STARTUP = ["main", "aux", "limits", "trip", "release", "cells", "temps"]
+ROTATION = ["main", "aux", "main", "cells", "main", "temps", "main", "limits"]
 THRESHOLD_REFRESH_S = 6 * 3600
 MAX_FAILURES = 6
 
@@ -48,6 +50,7 @@ BLOCKS = {
     "cells": BLOCK_CELLS,
     "temps": BLOCK_TEMPS,
     "trip": BLOCK_TRIP,
+    "limits": BLOCK_LIMITS,
     "release": BLOCK_RELEASE,
 }
 
@@ -130,6 +133,8 @@ class SolarEastCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._values.update(decode_cells(regs))
         elif name == "temps":
             self._values.update(decode_temps(regs))
+        elif name == "limits":
+            self._values.update(decode_limits(regs))
         elif name == "trip":
             self.trip = regs
             self._thresholds_at = time.monotonic()

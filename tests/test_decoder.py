@@ -32,6 +32,9 @@ def test_blocks():
     assert 3.0 < d["cell_min_voltage"] <= d["cell_avg_voltage"] <= d["cell_max_voltage"] < 3.7
     assert 0 < d["temp_min"] <= d["temp_avg"] <= d["temp_max"] < 40
     assert d["cycles"] == 183 and 4500 < d["charge_total"] < 4700 and d["discharge_total"] == 4624.8
+    lim = dec.decode_limits(fx["limits"])
+    assert lim["charge_current_limit"] == 50.0 and lim["discharge_current_limit"] == 50.0
+    d.update(lim)
     cells = dec.decode_cells(fx["cells"])
     temps = dec.decode_temps(fx["temps"])
     assert len(cells) == 80 and len(temps) == 20
@@ -82,6 +85,7 @@ def test_overview():
     for a in dec.ALARMS:
         d[f"alarm_{a.key}"] = "none"
     o = dec.build_overview(d, fx["trip"], fx["release"])
+    assert o["charge_current_limit"] == 50.0 and o["discharge_current_limit"] == 50.0
     assert len(o["packs"]) == 5 and all(len(p["cells"]) == 16 and len(p["temps"]) == 4 for p in o["packs"])
     assert [p["soc"] for p in o["packs"]] == [d["soc"]] * 5 and o["alarms"] == []
     # the fixture's cell block was captured ~80 minutes before its main block

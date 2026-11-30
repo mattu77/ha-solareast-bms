@@ -19,6 +19,10 @@ BLOCK_CELLS = (4, 1000, 112)  # up to 7 packs x 16 cells
 BLOCK_TEMPS = (4, 1512, 28)  # up to 7 packs x 4 sensors
 BLOCK_TRIP = (3, 1400, 73)  # alarm thresholds
 BLOCK_RELEASE = (3, 1600, 73)  # alarm release values
+# Charge / discharge current limits, 0.01 A. UNCONFIRMED: these sit among the
+# configuration registers and may be the fixed maximums rather than the live
+# limits the BMS sends to the inverter.
+BLOCK_LIMITS = (3, 1138, 3)
 # Identity string "GID_SOLAREASTESS@@@<serial>". Deliberately the only part of
 # the low holding registers this integration reads: the neighbouring registers
 # contain sensitive network configuration.
@@ -129,6 +133,15 @@ def decode_aux(r: list[int]) -> dict[str, Any]:
     for a in range(154, 161):
         d[f"raw_{a}"] = r[a - 100]
     return d
+
+
+def decode_limits(r: list[int]) -> dict[str, Any]:
+    """Decode holding registers 1138-1140."""
+    return {
+        "charge_current_limit": r[0] / 100,
+        "discharge_current_limit": r[1] / 100,
+        "raw_h1140": r[2],
+    }
 
 
 def decode_cells(r: list[int]) -> dict[str, Any]:
@@ -413,6 +426,7 @@ def build_overview(
         "soc", "soc_estimated", "soh", "pack_voltage", "current", "power", "battery_state",
         "cell_min_voltage", "cell_max_voltage", "cell_voltage_delta", "cell_min_number", "cell_max_number",
         "temp_min", "temp_max", "temp_avg", "cycles",
+        "charge_current_limit", "discharge_current_limit",
     )
     out = {k: data.get(k) for k in keys}
     out.update(packs=packs, alarms=alarms, alarms_known=trip is not None and release is not None)

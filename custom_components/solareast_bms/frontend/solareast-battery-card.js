@@ -155,6 +155,12 @@ class SolarEastBatteryCard extends HTMLElement {
       return level;
     };
 
+    // Current limits; a limit of zero means the BMS is blocking that direction.
+    const limitStat = (label, v) =>
+      v === null || v === undefined ? ""
+      : `<div class="stat" title="Read from the BMS configuration area; not yet confirmed to follow the live limit."><div class="k">${label}</div>
+           <div class="v"${Number(v) <= 0 ? ` style="color:${LEVEL_COLORS[3]}"` : ""}>${num(v, 0, " A")}${Number(v) <= 0 ? " · blocked" : ""}</div></div>`;
+
     const alarmChip = !a.alarms_known
       ? `<span class="chip"><ha-icon icon="mdi:timer-sand"></ha-icon>Alarms loading</span>`
       : worst
@@ -233,6 +239,8 @@ class SolarEastBatteryCard extends HTMLElement {
             <div class="stat"><div class="k">Cell spread</div><div class="v">${num(a.cell_voltage_delta, 0, " mV")}</div></div>
             <div class="stat"><div class="k">Temperature</div><div class="v">${num(a.temp_min, 1)}–${num(a.temp_max, 1, " °C")}</div></div>
             <div class="stat"><div class="k">Health · cycles</div><div class="v">${num(a.soh, 0, " %")} · ${num(a.cycles, 0)}</div></div>
+            ${limitStat("Charge limit", a.charge_current_limit)}
+            ${limitStat("Discharge limit", a.discharge_current_limit)}
           </div>
         </div>
         ${alarmRows ? `<div class="alarms">${alarmRows}</div>` : ""}

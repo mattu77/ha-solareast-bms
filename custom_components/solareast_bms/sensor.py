@@ -93,7 +93,13 @@ SENSORS: tuple[Desc, ...] = (
     Desc(key="single_charge", name="Single charging energy", native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
          device_class=SensorDeviceClass.ENERGY, state_class=TOTAL, suggested_display_precision=1),
     Desc(key="active_alarms", name="Active alarms", icon="mdi:alert-circle-outline"),
-    # --- values whose meaning is not confirmed: diagnostic, off by default ---
+    # --- values whose meaning is not confirmed ---
+    Desc(key="charge_current_limit", name="Charge current limit (unconfirmed)",
+         native_unit_of_measurement=UnitOfElectricCurrent.AMPERE, device_class=SensorDeviceClass.CURRENT,
+         state_class=MEAS, suggested_display_precision=1, icon="mdi:battery-arrow-up-outline"),
+    Desc(key="discharge_current_limit", name="Discharge current limit (unconfirmed)",
+         native_unit_of_measurement=UnitOfElectricCurrent.AMPERE, device_class=SensorDeviceClass.CURRENT,
+         state_class=MEAS, suggested_display_precision=1, icon="mdi:battery-arrow-down-outline"),
     *(_temp(f"box_temperature_{i}", f"Control box temperature {i} (unconfirmed)", entity_category=DIAG)
       for i in range(1, 5)),
     *(_volt(f"half_voltage_{i}", f"Half-pack voltage {i} (unconfirmed)", entity_category=DIAG,
@@ -165,6 +171,12 @@ class SolarEastSensor(SolarEastEntity, SensorEntity):
             return {"cell": data.get(f"cell_{which}_number"), "pack": data.get(f"cell_{which}_pack")}
         if self._key in ("temp_max", "temp_min"):
             return {"sensor": data.get(f"{self._key}_sensor"), "pack": data.get(f"{self._key}_pack")}
+        if self._key in ("charge_current_limit", "discharge_current_limit"):
+            # Still-unidentified registers, kept in history next to the limit so
+            # the real live-limit registers can be found by comparing them later.
+            cand = {k: data.get(k) for k in ("raw_h1140", "raw_1", "raw_2", "raw_3", "raw_7", "raw_154", "raw_155",
+                                             "raw_156", "raw_157", "raw_158", "raw_159", "raw_160", "raw_178", "raw_188")}
+            return {"confirmed": False, "candidates": cand}
         if self._key == "active_alarms":
             return {"source": "computed from live values and the BMS's stored thresholds"}
         return None
