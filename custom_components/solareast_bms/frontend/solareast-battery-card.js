@@ -8,6 +8,7 @@
  *   language: pl                                 # optional: en or pl (default: Home Assistant's language)
  *   details: false                               # optional: hide the pack tiles
  *   min_width: 420                               # optional: pixels; narrower than this the card scrolls sideways
+ *   max_width: 700                               # optional: pixels or e.g. "60%"; the card stops growing and is centred
  *
  * `custom:solareast-battery-card-light` is the same card with the pack tiles always hidden.
  *   scale: 1.1                                   # optional size factor (default 1.1)
@@ -76,6 +77,8 @@ const STYLE = `
   ha-card { font-size: calc(100% * var(--k)); padding: calc(16px * var(--k)); }
   /* optional minimum width: below it the card scrolls sideways instead of squeezing its contents */
   :host([data-minw]) ha-card { overflow-x: auto; }
+  /* optional maximum width: the card stops growing there and is centred in the space it was given */
+  :host([data-maxw]) ha-card { box-sizing: border-box; max-width: var(--maxw); margin-left: auto; margin-right: auto; }
   .inner { min-width: var(--minw, 0); }
   .head { display: flex; align-items: center; gap: calc(8px * var(--k)); flex-wrap: wrap; margin-bottom: calc(12px * var(--k)); }
   .title { font-size: 1.25em; font-weight: 500; flex: 1 1 auto; min-width: 0; }
@@ -127,15 +130,17 @@ const STYLE = `
 `;
 
 
-// `min_width` card option: a number of pixels or any CSS length. Sets --minw on the card element.
-function applyMinWidth(card, value) {
-  const v = value === undefined || value === null || value === "" ? "" : /^[0-9.]+$/.test(String(value)) ? `${value}px` : String(value);
-  if (v) {
-    card.style.setProperty("--minw", v);
-    card.setAttribute("data-minw", "");
-  } else {
-    card.style.removeProperty("--minw");
-    card.removeAttribute("data-minw");
+// `min_width` / `max_width` card options: a number of pixels or any CSS length (e.g. "60%").
+function applyWidths(card, min, max) {
+  const css = (value) => (value === undefined || value === null || value === "" ? "" : /^[0-9.]+$/.test(String(value)) ? `${value}px` : String(value));
+  for (const [name, attr, value] of [["--minw", "data-minw", css(min)], ["--maxw", "data-maxw", css(max)]]) {
+    if (value) {
+      card.style.setProperty(name, value);
+      card.setAttribute(attr, "");
+    } else {
+      card.style.removeProperty(name);
+      card.removeAttribute(attr);
+    }
   }
 }
 
@@ -182,7 +187,7 @@ class SolarEastBatteryCard extends HTMLElement {
     const title = esc((this._config && this._config.title) || T.title);
     const scale = clamp(Number((this._config && this._config.scale) || 1.1) || 1.1, 0.5, 3);
     this.style.setProperty("--k", String(scale));
-    applyMinWidth(this, this._config && this._config.min_width);
+    applyWidths(this, this._config && this._config.min_width, this._config && this._config.max_width);
     if (!st || st.state === "unavailable" || !st.attributes.solareast_overview) {
       this.shadowRoot.innerHTML = `<style>${STYLE}</style><ha-card><div class="head"><div class="title">${title}</div></div>
         <div class="missing">${

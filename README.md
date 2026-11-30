@@ -94,6 +94,7 @@ title: Battery
 scale: 1.1   # size of text and graphics; 1 = compact, default 1.1
 language: pl # en or pl; default is Home Assistant's language
 min_width: 420 # pixels; narrower than this the card scrolls sideways instead of squeezing
+max_width: 700 # pixels or e.g. "60%"; the card stops growing there and is centred
 ```
 
 * The battery symbol is filled to the state of charge reported by the
