@@ -79,9 +79,9 @@ title: Battery
 scale: 1.1   # size of text and graphics; 1 = compact, default 1.1
 ```
 
-* The battery symbol is filled to the **estimated** state of charge; the
-  dashed line marks the BMS's own figure, and a note appears when the two
-  disagree by 15 points or more.
+* The battery symbol is filled to the state of charge reported by the
+  **BMS**; the dashed line marks the voltage-based **estimate**, and a note
+  appears when the two disagree by 15 points or more.
 * One tile per pack with its voltage, state of charge, temperature range and
   a bar for each of its cells. All bars share one scale, so packs can be
   compared; the outlined bars are the lowest and highest cell of the stack.

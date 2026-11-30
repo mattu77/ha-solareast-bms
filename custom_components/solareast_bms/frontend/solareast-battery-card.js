@@ -135,7 +135,8 @@ class SolarEastBatteryCard extends HTMLElement {
 
     const est = a.soc_estimated;
     const bms = a.soc;
-    const shown = est !== null && est !== undefined ? est : bms;
+    // The bar shows the BMS figure; the dashed line marks the voltage-based estimate.
+    const shown = bms !== null && bms !== undefined ? bms : est;
     const fillColor =
       shown === null || shown === undefined ? "var(--disabled-color, #999)"
       : shown <= 10 ? LEVEL_COLORS[3] : shown <= 20 ? LEVEL_COLORS[1] : LEVEL_COLORS[0];
@@ -226,12 +227,12 @@ class SolarEastBatteryCard extends HTMLElement {
           <div class="gauge">
             <div class="shell">
               <div class="fill" style="width:calc(${clamp(shown || 0, 0, 100)}% - 4px);background:${fillColor}"></div>
-              ${bms === null || bms === undefined ? "" : `<div class="marker" style="left:${clamp(bms, 0, 100)}%"></div>`}
+              ${est === null || est === undefined ? "" : `<div class="marker" style="left:${clamp(est, 0, 100)}%"></div>`}
               <div class="big">${num(shown, 0, " %")}</div>
             </div>
             <div class="legend">
-              <span><span class="swatch" style="background:${fillColor}"></span>Estimated <b>${num(est, 0, " %")}</b></span>
-              <span><span class="dash"></span>BMS <b>${num(bms, 0, " %")}</b></span>
+              <span><span class="swatch" style="background:${fillColor}"></span>BMS <b>${num(bms, 0, " %")}</b></span>
+              <span><span class="dash"></span>Estimated <b>${num(est, 0, " %")}</b></span>
             </div>
             ${differs ? `<div class="note">The BMS figure and the voltage-based estimate disagree by ${num(Math.abs(est - bms), 0)} points.</div>` : ""}
           </div>
