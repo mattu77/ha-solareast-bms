@@ -93,6 +93,7 @@ entity: sensor.<battery>_battery_overview
 title: Battery
 scale: 1.1   # size of text and graphics; 1 = compact, default 1.1
 language: pl # en or pl; default is Home Assistant's language
+min_width: 420 # pixels; narrower than this the card scrolls sideways instead of squeezing
 ```
 
 * The battery symbol is filled to the state of charge reported by the
