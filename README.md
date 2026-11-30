@@ -25,6 +25,13 @@ repository to HACS as a custom repository).
 * **Scan** – the same dialog can scan the local network for Modbus devices
   that identify as a SolarEast battery.
 
+### Wi-Fi setup is not supported
+
+The integration does not configure the battery's Wi-Fi. The battery has to be
+connected to your network first, with the manufacturer's app (hold the WIFI
+Reset button on the control box for 5 seconds, then follow the app). The
+integration only reads from a battery that is already reachable on the LAN.
+
 ## Slow by design
 
 The Wi-Fi module answers about **one request every 30 seconds** and stops
