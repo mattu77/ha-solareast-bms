@@ -19,9 +19,9 @@ BLOCK_CELLS = (4, 1000, 112)  # up to 7 packs x 16 cells
 BLOCK_TEMPS = (4, 1512, 28)  # up to 7 packs x 4 sensors
 BLOCK_TRIP = (3, 1400, 73)  # alarm thresholds
 BLOCK_RELEASE = (3, 1600, 73)  # alarm release values
-# Charge / discharge current limits, 0.01 A. UNCONFIRMED: these sit among the
-# configuration registers and may be the fixed maximums rather than the live
-# limits the BMS sends to the inverter.
+# Maximum charge / discharge current, 0.01 A. These are fixed configuration
+# values, NOT the live limits the BMS sends to the inverter (verified: they
+# stayed at 50 A while the live charge limit went 50 -> 20 -> 5 -> 0 A).
 BLOCK_LIMITS = (3, 1138, 3)
 # Identity string "GID_SOLAREASTESS@@@<serial>". Deliberately the only part of
 # the low holding registers this integration reads: the neighbouring registers
@@ -37,8 +37,32 @@ def _temp(raw: int) -> float | None:
     return None if raw == 0 else round((raw - 1000) / 10, 1)
 
 
-def _u32(lo: int, hi: int) -> int:
-    return lo | (hi << 16)
+def validate(name: str, r: list[int]) -> bool:
+    """Reject blocks that cannot be real (all zeros, impossible values).
+
+    A second line of defence against answers that belong to another client's
+    request and slipped past the transaction-id check.
+    """
+    if not any(r):
+        return False
+    if name == "main":
+        return (
+            500 <= r[8] <= 8000  # pack voltage 50-800 V
+            and abs(r[9] - CURRENT_OFFSET) <= 5000  # +-500 A
+            and r[11] <= 100
+            and 1500 <= r[60] <= 4500  # average cell 1.5-4.5 V
+        )
+    if name == "aux":
+        return 500 <= r[89] <= 8000 and 500 <= r[90] <= 8000  # the two voltage readings
+    if name == "cells":
+        return all(v == 0 or 1000 <= v <= 5000 for v in r)
+    if name == "temps":
+        return all(v == 0 or 400 <= v <= 2500 for v in r)  # -60..150 C
+    if name in ("trip", "release"):
+        return 500 <= r[0] <= 9000 and 1500 <= r[6] <= 5000  # pack and cell over-voltage levels
+    if name == "limits":
+        return 0 < r[0] <= 50000 and 0 < r[1] <= 50000
+    return True
 
 
 def decode_identity(regs: list[int]) -> tuple[str, str | None]:
@@ -121,26 +145,24 @@ def decode_aux(r: list[int]) -> dict[str, Any]:
         "pack_soh_max": r[23],
         "pack_soh_min": r[38],
         "cycles": r[81],
-        # 32-bit low-word-first is an assumption; the high words have only
-        # ever been seen as zero.
-        "charge_total": _u32(r[82], r[83]) / 10,
-        "discharge_total": _u32(r[84], r[85]) / 10,
-        "single_charge": _u32(r[86], r[87]) / 10,
+        "charge_total": r[82] / 10,
+        "discharge_total": r[84] / 10,
+        # 186 counts the current charge and resets when a discharge starts;
+        # 187 does the same for the current discharge.
+        "single_charge": r[86] / 10,
+        "single_discharge": r[87] / 10,
         "bus_voltage": r[90] / 10,
-        "raw_178": r[78],
-        "raw_188": r[88],
     }
-    for a in range(154, 161):
+    for a in range(156, 161):
         d[f"raw_{a}"] = r[a - 100]
     return d
 
 
 def decode_limits(r: list[int]) -> dict[str, Any]:
-    """Decode holding registers 1138-1140."""
+    """Decode holding registers 1138-1140 (fixed maximums, not live limits)."""
     return {
-        "charge_current_limit": r[0] / 100,
-        "discharge_current_limit": r[1] / 100,
-        "raw_h1140": r[2],
+        "max_charge_current": r[0] / 100,
+        "max_discharge_current": r[1] / 100,
     }
 
 
@@ -426,7 +448,6 @@ def build_overview(
         "soc", "soc_estimated", "soh", "pack_voltage", "current", "power", "battery_state",
         "cell_min_voltage", "cell_max_voltage", "cell_voltage_delta", "cell_min_number", "cell_max_number",
         "temp_min", "temp_max", "temp_avg", "cycles",
-        "charge_current_limit", "discharge_current_limit",
     )
     out = {k: data.get(k) for k in keys}
     out.update(packs=packs, alarms=alarms, alarms_known=trip is not None and release is not None)

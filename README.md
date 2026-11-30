@@ -44,11 +44,16 @@ block per 30 s in rotation:
 | Energy counters, cycle count, bus voltage | 4 minutes |
 | All individual cell voltages | 4 minutes |
 | All individual temperature sensors | 4 minutes |
-| Current limits | 4 minutes |
+| Maximum currents | 4 minutes |
 
 After adding the battery it takes about four minutes until every entity has
-a value. Do not run a second Modbus client against the battery at the same
-time. The interval can be changed under *Configure*.
+a value.
+
+**Do not run a second Modbus client against the battery at the same time.**
+Besides slowing everything down, the Wi-Fi module can then deliver an answer
+to the wrong client. The integration tags its requests and discards answers
+that are not its own or that are physically impossible, but the other client
+has no such protection. The interval can be changed under *Configure*.
 
 ## Entities
 
@@ -61,7 +66,10 @@ time. The interval can be changed under *Configure*.
 * BMS circuit board temperature and supply voltage
 * Cycle count, accumulated charging / discharging energy, single charging
   energy
-* Charge and discharge current limit (**unconfirmed**, see the register map)
+* Single discharging energy
+* Maximum charge / discharge current (fixed configuration values; the *live*
+  limits the BMS sends to the inverter are not available over Modbus as far
+  as is known)
 * Every cell voltage and every temperature sensor (diagnostic entities,
   created once the pack size is known)
 * Alarms – see below
@@ -163,15 +171,21 @@ good. Temperature is not compensated.
 | 92–153 | same layout for pack SOC and SOH | observed |
 | 181 | cycle count | confirmed |
 | 182, 184 | accumulated charge / discharge energy, 0.1 kWh | confirmed |
-| 186 | single charging energy, 0.1 kWh | confirmed |
+| 154, 155 | cell voltage difference (mV), temperature difference (0.1 °C) | observed |
+| 178 | power, 0.1 kW | observed |
+| 186 | energy of the current charge, 0.1 kWh (resets when a discharge starts) | confirmed |
+| 187 | energy of the current discharge, 0.1 kWh | observed |
 | 189, 190 | pack voltage, bus voltage, 0.1 V | observed |
 | 1000… | individual cell voltages, mV | confirmed |
 | 1512… | individual temperatures, (x−1000)/10 °C | confirmed |
+| 2024… | state of charge per cell, % (not read by the integration) | observed |
+| 2536… | state of health per cell, % (not read by the integration) | observed |
+| 9000–9007 | version numbers, one byte per part: 0x0201 0x0206 = 2.1.2.6 (not read by the integration) | first pair confirmed |
 
-Holding registers (function 3): 1138 / 1139 charge / discharge current limit,
-0.01 A (**guess**: they read 50 A / 50 A while the BMS allowed 50 A, but they
-sit among configuration values and may be fixed maximums, not the live
-limits sent to the inverter); 1400–1472 alarm thresholds and 1600–1672
+Holding registers (function 3): 1138 / 1139 maximum charge / discharge
+current, 0.01 A (fixed values: they stayed at 50 A while the live charge limit
+seen by the inverter fell from 50 A to 0 A at the end of a charge);
+1400–1472 alarm thresholds and 1600–1672
 their release values, in groups of three (1st / 2nd / 3rd class): pack
 over/under-voltage, cell over/under-voltage, three sets of cell
 over/under-temperature, hardware temperatures, charge/discharge

@@ -33,12 +33,26 @@ def test_blocks():
     assert 0 < d["temp_min"] <= d["temp_avg"] <= d["temp_max"] < 40
     assert d["cycles"] == 183 and 4500 < d["charge_total"] < 4700 and d["discharge_total"] == 4624.8
     lim = dec.decode_limits(fx["limits"])
-    assert lim["charge_current_limit"] == 50.0 and lim["discharge_current_limit"] == 50.0
+    assert lim["max_charge_current"] == 50.0 and lim["max_discharge_current"] == 50.0
     d.update(lim)
     cells = dec.decode_cells(fx["cells"])
     temps = dec.decode_temps(fx["temps"])
     assert len(cells) == 80 and len(temps) == 20
     return d
+
+
+def test_validate():
+    for name in ("main", "aux", "cells", "temps", "trip", "release", "limits"):
+        assert dec.validate(name, fx[name]), name
+        assert not dec.validate(name, [0] * len(fx[name])), name
+    # an answer meant for another request must not pass as a different block
+    assert not dec.validate("main", fx["aux"]) and not dec.validate("aux", fx["main"])
+    assert not dec.validate("main", (fx["cells"] + [0] * 100)[:100])
+    assert not dec.validate("trip", fx["main"][:73])
+    # register 187 is the single-discharge counter, not a high word
+    aux = list(fx["aux"]); aux[86], aux[87] = 0, 12
+    d = dec.decode_aux(aux)
+    assert d["single_charge"] == 0 and d["single_discharge"] == 1.2 and d["charge_total"] < 6000
 
 
 def test_alarms():
@@ -85,7 +99,6 @@ def test_overview():
     for a in dec.ALARMS:
         d[f"alarm_{a.key}"] = "none"
     o = dec.build_overview(d, fx["trip"], fx["release"])
-    assert o["charge_current_limit"] == 50.0 and o["discharge_current_limit"] == 50.0
     assert len(o["packs"]) == 5 and all(len(p["cells"]) == 16 and len(p["temps"]) == 4 for p in o["packs"])
     assert [p["soc"] for p in o["packs"]] == [d["soc"]] * 5 and o["alarms"] == []
     # the fixture's cell block was captured ~80 minutes before its main block

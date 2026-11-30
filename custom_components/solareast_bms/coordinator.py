@@ -34,6 +34,7 @@ from .decoder import (
     decode_main,
     decode_temps,
     evaluate_alarms,
+    validate,
 )
 from .modbus import ModbusError, ModbusNoAnswer, SolarEastClient
 
@@ -109,6 +110,8 @@ class SolarEastCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 # BMS is still in its quiet period. The client waits out the
                 # minimum interval before this second attempt.
                 regs = await self.client.read(function, address, count)
+            if not validate(name, regs):
+                raise ModbusError(f"implausible {name} block discarded")
         except ModbusError as err:
             self._failures += 1
             if name != "main" and not self._values.get(f"_{name}_seen") and name not in self._queue:
