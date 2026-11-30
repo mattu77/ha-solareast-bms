@@ -5,6 +5,7 @@
  *   type: custom:solareast-battery-card
  *   entity: sensor.<battery>_battery_overview   # optional, auto-detected
  *   title: Battery                               # optional
+ *   language: pl                                 # optional: en or pl (default: Home Assistant's language)
  *   scale: 1.1                                   # optional size factor (default 1.1)
  *
  * Part of ha-solareast-bms, GPL-3.0.
@@ -15,8 +16,43 @@ const LEVEL_COLORS = [
   "var(--deep-orange-color, #ff5722)",
   "var(--error-color, #db4437)",
 ];
-const LEVEL_NAMES = ["No alarm", "1st class alarm", "2nd class alarm", "3rd class alarm"];
-const STATE_LABELS = { charging: "Charging", discharging: "Discharging", standing: "Standing" };
+// Texts in English and Polish; the card follows Home Assistant's language (or `language:` in the card).
+const I18N = {
+  en: {
+    title: "Battery", levels: ["No alarm", "1st class alarm", "2nd class alarm", "3rd class alarm"],
+    charging: "Charging", discharging: "Discharging", standing: "Standing",
+    not_answering: "The battery is not answering.",
+    no_entity: "No SolarEast battery overview entity found. Set <code>entity</code> in the card.",
+    alarms_loading: "Alarms loading", no_alarms: "No alarms", alarm_count: (n) => `${n} alarm${n === 1 ? "" : "s"}`,
+    cell: "Cell", pack: "Pack", estimated: "Estimated",
+    disagree: (n) => `The BMS figure and the voltage-based estimate disagree by ${n} points.`,
+    voltage: "Voltage", power: "Power", current: "Current", spread: "Cell spread", temperature: "Temperature", health: "Health · cycles",
+    waiting: "Waiting for the per-cell data (about three minutes after start).",
+    scale_note: (lo, hi) => `Bars are cell voltages on one shared scale (${lo}–${hi}); the outlined bars are the lowest and highest cell of the stack.`,
+    alarms: {},
+  },
+  pl: {
+    title: "Magazyn energii", levels: ["Brak alarmu", "Alarm 1. klasy", "Alarm 2. klasy", "Alarm 3. klasy"],
+    charging: "Ładowanie", discharging: "Rozładowanie", standing: "Spoczynek",
+    not_answering: "Magazyn energii nie odpowiada.",
+    no_entity: "Nie znaleziono encji przeglądu magazynu SolarEast. Ustaw <code>entity</code> w karcie.",
+    alarms_loading: "Wczytywanie alarmów", no_alarms: "Brak alarmów",
+    alarm_count: (n) => `${n} ${n === 1 ? "alarm" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "alarmy" : "alarmów"}`,
+    cell: "Ogniwo", pack: "Pakiet", estimated: "Szacowane",
+    disagree: (n) => `Wskazanie BMS i szacunek z napięcia różnią się o ${n} pkt.`,
+    voltage: "Napięcie", power: "Moc", current: "Prąd", spread: "Rozrzut ogniw", temperature: "Temperatura", health: "Kondycja · cykle",
+    waiting: "Oczekiwanie na dane ogniw (około trzech minut po starcie).",
+    scale_note: (lo, hi) => `Słupki to napięcia ogniw we wspólnej skali (${lo}–${hi}); obramowane słupki to najniższe i najwyższe ogniwo magazynu.`,
+    alarms: {
+      pack_overvoltage: "Za wysokie napięcie magazynu", pack_undervoltage: "Za niskie napięcie magazynu",
+      cell_overvoltage: "Za wysokie napięcie ogniwa", cell_undervoltage: "Za niskie napięcie ogniwa",
+      cell_overtemperature: "Za wysoka temperatura ogniw", cell_undertemperature: "Za niska temperatura ogniw",
+      hardware_overtemperature: "Za wysoka temperatura elektroniki", hardware_undertemperature: "Za niska temperatura elektroniki",
+      charge_overcurrent: "Za duży prąd ładowania", discharge_overcurrent: "Za duży prąd rozładowania",
+      soc_low: "Niski stan naładowania", cell_voltage_difference: "Różnica napięć ogniw", temperature_difference: "Różnica temperatur",
+    },
+  },
+};
 const STATE_ICONS = { charging: "mdi:battery-charging", discharging: "mdi:battery-arrow-down", standing: "mdi:battery" };
 
 const esc = (v) =>
@@ -117,13 +153,17 @@ class SolarEastBatteryCard extends HTMLElement {
     const hass = this._hass;
     const id = this._entityId();
     const st = id && hass ? hass.states[id] : undefined;
-    const title = esc((this._config && this._config.title) || "Battery");
+    const lang = String((this._config && this._config.language) || (hass && hass.locale && hass.locale.language) || (hass && hass.language) || "en").slice(0, 2);
+    const T = I18N[lang] || I18N.en;
+    const LEVEL_NAMES = T.levels;
+    const alarmName = (x) => T.alarms[x.key] || x.name; // the integration supplies the English name
+    const title = esc((this._config && this._config.title) || T.title);
     const scale = clamp(Number((this._config && this._config.scale) || 1.1) || 1.1, 0.5, 3);
     this.style.setProperty("--k", String(scale));
     if (!st || st.state === "unavailable" || !st.attributes.solareast_overview) {
       this.shadowRoot.innerHTML = `<style>${STYLE}</style><ha-card><div class="head"><div class="title">${title}</div></div>
         <div class="missing">${
-          st ? "The battery is not answering." : "No SolarEast battery overview entity found. Set <code>entity</code> in the card."
+          st ? T.not_answering : T.no_entity
         }</div></ha-card>`;
       return;
     }
@@ -160,18 +200,16 @@ class SolarEastBatteryCard extends HTMLElement {
     };
 
     const alarmChip = !a.alarms_known
-      ? `<span class="chip"><ha-icon icon="mdi:timer-sand"></ha-icon>Alarms loading</span>`
+      ? `<span class="chip"><ha-icon icon="mdi:timer-sand"></ha-icon>${T.alarms_loading}</span>`
       : worst
-      ? `<span class="chip alarm" style="background:${LEVEL_COLORS[worst]}"><ha-icon icon="mdi:alert"></ha-icon>${
-          alarms.length || 1
-        } alarm${(alarms.length || 1) === 1 ? "" : "s"}</span>`
-      : `<span class="chip"><ha-icon icon="mdi:check-circle" style="color:${LEVEL_COLORS[0]}"></ha-icon>No alarms</span>`;
+      ? `<span class="chip alarm" style="background:${LEVEL_COLORS[worst]}"><ha-icon icon="mdi:alert"></ha-icon>${T.alarm_count(alarms.length || 1)}</span>`
+      : `<span class="chip"><ha-icon icon="mdi:check-circle" style="color:${LEVEL_COLORS[0]}"></ha-icon>${T.no_alarms}</span>`;
 
     const alarmRows = alarms
       .map(
         (x) => `<div class="alarmrow" style="border-color:${LEVEL_COLORS[x.level]}">
           <ha-icon icon="mdi:alert" style="color:${LEVEL_COLORS[x.level]}"></ha-icon>
-          <span class="n">${esc(x.name)}</span>
+          <span class="n">${esc(alarmName(x))}</span>
           <span class="c">${x.value === null || x.value === undefined ? "" : esc(x.value) + " " + esc(x.unit || "")}</span>
           <span class="c">${LEVEL_NAMES[x.level]}</span></div>`
       )
@@ -188,17 +226,17 @@ class SolarEastBatteryCard extends HTMLElement {
             const h = clamp(((v - base) / span) * 100, 4, 100);
             const cl = cellLevel(v);
             const color = cl ? `background:${LEVEL_COLORS[cl]};opacity:1;` : "";
-            return `<div class="cell${cls}" style="height:${h.toFixed(1)}%;${color}" title="Cell ${n}: ${num(v, 3, " V")}${cl ? " – " + LEVEL_NAMES[cl] : ""}"></div>`;
+            return `<div class="cell${cls}" style="height:${h.toFixed(1)}%;${color}" title="${T.cell} ${n}: ${num(v, 3, " V")}${cl ? " – " + LEVEL_NAMES[cl] : ""}"></div>`;
           })
           .join("");
         const temps = p.temps || [];
         const tText = temps.length ? `${num(Math.min(...temps), 1)}–${num(Math.max(...temps), 1, " °C")}` : "–";
         const issues = (p.issues || [])
-          .map((i) => `<div class="issue" style="color:${LEVEL_COLORS[i.level]}">${esc(i.name)} · ${LEVEL_NAMES[i.level]}</div>`)
+          .map((i) => `<div class="issue" style="color:${LEVEL_COLORS[i.level]}">${esc(alarmName(i))} · ${LEVEL_NAMES[i.level]}</div>`)
           .join("");
         return `<div class="pack${level ? " bad" : ""}" style="--lvl:${LEVEL_COLORS[level]};border-left-color:${LEVEL_COLORS[level]}">
           <div class="packhead">
-            <span class="name">Pack ${esc(p.pack)}</span>
+            <span class="name">${T.pack} ${esc(p.pack)}</span>
             <span class="pv">${num(p.voltage, 1, " V")}${p.soc === null || p.soc === undefined ? "" : " · " + num(p.soc, 0, " %")}</span>
             ${level ? `<ha-icon icon="mdi:alert" style="color:${LEVEL_COLORS[level]}"></ha-icon>` : ""}
           </div>
@@ -214,7 +252,7 @@ class SolarEastBatteryCard extends HTMLElement {
       <ha-card>
         <div class="head">
           <div class="title">${title}</div>
-          <span class="chip"><ha-icon icon="${STATE_ICONS[state] || "mdi:battery"}"></ha-icon>${esc(STATE_LABELS[state] || state)}</span>
+          <span class="chip"><ha-icon icon="${STATE_ICONS[state] || "mdi:battery"}"></ha-icon>${esc(T[state] || state)}</span>
           ${alarmChip}
         </div>
         <div class="top">
@@ -226,22 +264,22 @@ class SolarEastBatteryCard extends HTMLElement {
             </div>
             <div class="legend">
               <span><span class="swatch" style="background:${fillColor}"></span>BMS <b>${num(bms, 0, " %")}</b></span>
-              <span><span class="dash"></span>Estimated <b>${num(est, 0, " %")}</b></span>
+              <span><span class="dash"></span>${T.estimated} <b>${num(est, 0, " %")}</b></span>
             </div>
-            ${differs ? `<div class="note">The BMS figure and the voltage-based estimate disagree by ${num(Math.abs(est - bms), 0)} points.</div>` : ""}
+            ${differs ? `<div class="note">${T.disagree(num(Math.abs(est - bms), 0))}</div>` : ""}
           </div>
           <div class="stats">
-            <div class="stat"><div class="k">Voltage</div><div class="v">${num(a.pack_voltage, 1, " V")}</div></div>
-            <div class="stat"><div class="k">Power</div><div class="v">${a.power === null || a.power === undefined ? "–" : num(a.power / 1000, 2, " kW")}</div></div>
-            <div class="stat"><div class="k">Current</div><div class="v">${num(a.current, 1, " A")}</div></div>
-            <div class="stat"><div class="k">Cell spread</div><div class="v">${num(a.cell_voltage_delta, 0, " mV")}</div></div>
-            <div class="stat"><div class="k">Temperature</div><div class="v">${num(a.temp_min, 1)}–${num(a.temp_max, 1, " °C")}</div></div>
-            <div class="stat"><div class="k">Health · cycles</div><div class="v">${num(a.soh, 0, " %")} · ${num(a.cycles, 0)}</div></div>
+            <div class="stat"><div class="k">${T.voltage}</div><div class="v">${num(a.pack_voltage, 1, " V")}</div></div>
+            <div class="stat"><div class="k">${T.power}</div><div class="v">${a.power === null || a.power === undefined ? "–" : num(a.power / 1000, 2, " kW")}</div></div>
+            <div class="stat"><div class="k">${T.current}</div><div class="v">${num(a.current, 1, " A")}</div></div>
+            <div class="stat"><div class="k">${T.spread}</div><div class="v">${num(a.cell_voltage_delta, 0, " mV")}</div></div>
+            <div class="stat"><div class="k">${T.temperature}</div><div class="v">${num(a.temp_min, 1)}–${num(a.temp_max, 1, " °C")}</div></div>
+            <div class="stat"><div class="k">${T.health}</div><div class="v">${num(a.soh, 0, " %")} · ${num(a.cycles, 0)}</div></div>
           </div>
         </div>
         ${alarmRows ? `<div class="alarms">${alarmRows}</div>` : ""}
-        ${packs.length ? `<div class="packs">${packHtml}</div>` : `<div class="note">Waiting for the per-cell data (about three minutes after start).</div>`}
-        ${packs.length ? `<div class="note">Bars are cell voltages on one shared scale (${num(base, 3)}–${num(base + span, 3, " V")}); the outlined bars are the lowest and highest cell of the stack.</div>` : ""}
+        ${packs.length ? `<div class="packs">${packHtml}</div>` : `<div class="note">${T.waiting}</div>`}
+        ${packs.length ? `<div class="note">${T.scale_note(num(base, 3), num(base + span, 3, " V"))}</div>` : ""}
       </ha-card>`;
   }
 }

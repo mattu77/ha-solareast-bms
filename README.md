@@ -92,6 +92,7 @@ type: custom:solareast-battery-card
 entity: sensor.<battery>_battery_overview
 title: Battery
 scale: 1.1   # size of text and graphics; 1 = compact, default 1.1
+language: pl # en or pl; default is Home Assistant's language
 ```
 
 * The battery symbol is filled to the state of charge reported by the
