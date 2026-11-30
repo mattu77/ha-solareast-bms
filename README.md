@@ -111,6 +111,10 @@ The screenshots are rendered from test data (the alarm one is simulated).
 After updating the integration, reload the browser page once so the new card
 version is loaded.
 
+**Light version:** `type: custom:solareast-battery-card-light` shows only the
+gauge, the figures and any alarms, without the pack tiles. It takes the same
+options; `details: false` on the normal card does the same.
+
 The card reads everything from the `Battery overview` sensor, whose large
 attributes are excluded from the recorder.
 

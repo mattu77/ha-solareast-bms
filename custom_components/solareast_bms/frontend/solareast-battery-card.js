@@ -6,6 +6,9 @@
  *   entity: sensor.<battery>_battery_overview   # optional, auto-detected
  *   title: Battery                               # optional
  *   language: pl                                 # optional: en or pl (default: Home Assistant's language)
+ *   details: false                               # optional: hide the pack tiles
+ *
+ * `custom:solareast-battery-card-light` is the same card with the pack tiles always hidden.
  *   scale: 1.1                                   # optional size factor (default 1.1)
  *
  * Part of ha-solareast-bms, GPL-3.0.
@@ -140,6 +143,7 @@ class SolarEastBatteryCard extends HTMLElement {
   }
 
   getCardSize() {
+    if (this._config && this._config.details === false) return 4;
     const packs = this._last && this._last.attributes.packs ? this._last.attributes.packs.length : 5;
     return 4 + Math.ceil(packs / 2) * 2;
   }
@@ -156,6 +160,7 @@ class SolarEastBatteryCard extends HTMLElement {
     const lang = String((this._config && this._config.language) || (hass && hass.locale && hass.locale.language) || (hass && hass.language) || "en").slice(0, 2);
     const T = I18N[lang] || I18N.en;
     const LEVEL_NAMES = T.levels;
+    const details = !(this._config && this._config.details === false); // false: gauge and figures only
     const alarmName = (x) => T.alarms[x.key] || x.name; // the integration supplies the English name
     const title = esc((this._config && this._config.title) || T.title);
     const scale = clamp(Number((this._config && this._config.scale) || 1.1) || 1.1, 0.5, 3);
@@ -278,19 +283,33 @@ class SolarEastBatteryCard extends HTMLElement {
           </div>
         </div>
         ${alarmRows ? `<div class="alarms">${alarmRows}</div>` : ""}
-        ${packs.length ? `<div class="packs">${packHtml}</div>` : `<div class="note">${T.waiting}</div>`}
-        ${packs.length ? `<div class="note">${T.scale_note(num(base, 3), num(base + span, 3, " V"))}</div>` : ""}
+        ${!details ? "" : packs.length ? `<div class="packs">${packHtml}</div>` : `<div class="note">${T.waiting}</div>`}
+        ${details && packs.length ? `<div class="note">${T.scale_note(num(base, 3), num(base + span, 3, " V"))}</div>` : ""}
       </ha-card>`;
+  }
+}
+
+// Light version: the gauge and figures only, without the pack tiles.
+class SolarEastBatteryCardLight extends SolarEastBatteryCard {
+  setConfig(config) {
+    super.setConfig({ ...(config || {}), details: false });
   }
 }
 
 if (!customElements.get("solareast-battery-card")) {
   customElements.define("solareast-battery-card", SolarEastBatteryCard);
+  customElements.define("solareast-battery-card-light", SolarEastBatteryCardLight);
   window.customCards = window.customCards || [];
   window.customCards.push({
     type: "solareast-battery-card",
     name: "SolarEast battery",
     description: "Whole battery, each pack with its cells, and active alarms.",
+    preview: true,
+  });
+  window.customCards.push({
+    type: "solareast-battery-card-light",
+    name: "SolarEast battery (light)",
+    description: "Battery gauge, figures and alarms only, without the pack tiles.",
     preview: true,
   });
 }
