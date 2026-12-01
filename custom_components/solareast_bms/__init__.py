@@ -4,7 +4,9 @@ from __future__ import annotations
 from pathlib import Path
 
 from homeassistant.components.frontend import add_extra_js_url
-from homeassistant.components.http import StaticPathConfig
+from aiohttp import web
+
+from homeassistant.components.http import HomeAssistantView
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, CONF_PORT, Platform
 from homeassistant.core import HomeAssistant
@@ -36,11 +38,11 @@ CARD_URL = f"/{DOMAIN}/{CARD_FILE}"
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Serve the dashboard card and load it in the frontend."""
     integration = await async_get_integration(hass, DOMAIN)
-    await hass.http.async_register_static_paths(
-        [StaticPathConfig(CARD_URL, str(Path(__file__).parent / "frontend" / CARD_FILE), False)]
-    )
+    hass.http.register_view(_CardFileView(Path(__file__).parent / "frontend" / CARD_FILE))
     # the version query makes browsers fetch the new file after an update
-    add_extra_js_url(hass, f"{CARD_URL}?v={integration.version}")
+    card_path = Path(__file__).parent / "frontend" / CARD_FILE
+    stamp = await hass.async_add_executor_job(lambda: int(card_path.stat().st_mtime))
+    add_extra_js_url(hass, f"{CARD_URL}?v={integration.version}-{stamp}")
     return True
 
 
@@ -76,3 +78,22 @@ async def _async_reload(hass: HomeAssistant, entry: ConfigEntry) -> None:
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload a battery."""
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+class _CardFileView(HomeAssistantView):
+    """Serves the card with `Cache-Control: no-cache`.
+
+    Browsers and the companion apps then check for a newer file on every load
+    (a cheap 304 when nothing changed), so an updated card shows up without a
+    Home Assistant restart or a manual cache reset.
+    """
+
+    requires_auth = False
+    url = CARD_URL
+    name = f"{DOMAIN}:card"
+
+    def __init__(self, path: Path) -> None:
+        self._path = path
+
+    async def get(self, request: web.Request) -> web.FileResponse:
+        return web.FileResponse(self._path, headers={"Cache-Control": "no-cache"})
