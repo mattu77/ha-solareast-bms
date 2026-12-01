@@ -112,7 +112,7 @@ const STYLE = `
   .alarmrow .n { flex: 1 1 auto; font-weight: 500; }
   .alarmrow .c { color: var(--secondary-text-color); white-space: nowrap; }
   .packs { margin-top: calc(14px * var(--k)); display: grid; gap: calc(8px * var(--k));
-           grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+           grid-template-columns: 1fr; } /* one pack per row, always stacked */
   .pack { border: 1px solid var(--divider-color); border-left-width: calc(4px * var(--k)); border-radius: calc(8px * var(--k)); padding: calc(8px * var(--k)) calc(10px * var(--k)); }
   .pack.bad { background: color-mix(in srgb, var(--lvl) 10%, transparent); }
   .packhead { display: flex; align-items: baseline; gap: calc(8px * var(--k)); }
