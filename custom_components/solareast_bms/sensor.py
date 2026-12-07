@@ -23,6 +23,7 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
 from .coordinator import SolarEastCoordinator
@@ -193,7 +194,11 @@ class SolarEastSensor(SolarEastEntity, SensorEntity):
 
 
 class EstimatedSocSensor(SolarEastEntity, RestoreSensor):
-    """SOC estimated from cell voltage and current, independent of the BMS counter."""
+    """SOC counted with the BMS energy totals from the last full charge.
+
+    A RestoreSensor so that Home Assistant stores the last state; its
+    attributes carry the anchor, which `soc_seed` reads back at start-up.
+    """
 
     _attr_name = "State of charge (estimated)"
     _attr_native_unit_of_measurement = PERCENTAGE
@@ -204,21 +209,17 @@ class EstimatedSocSensor(SolarEastEntity, RestoreSensor):
     def __init__(self, coordinator: SolarEastCoordinator) -> None:
         super().__init__(coordinator, "soc_estimated")
 
-    async def async_added_to_hass(self) -> None:
-        await super().async_added_to_hass()
-        # Carry the estimate across restarts; the voltage band still corrects it.
-        last = await self.async_get_last_sensor_data()
-        est = self.coordinator.estimator
-        if last is not None and isinstance(last.native_value, (int, float)):
-            est.soc = float(last.native_value)
-
     @property
     def native_value(self) -> float | None:
         return self.coordinator.data.get("soc_estimated")
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        return dict(self.coordinator.estimator.info)
+        info = dict(self.coordinator.estimator.info)
+        ts = info.get("anchor_timestamp")
+        if ts:
+            info["anchored_at"] = dt_util.utc_from_timestamp(ts).isoformat()
+        return info
 
 
 class AlarmLevelSensor(SolarEastEntity, SensorEntity):

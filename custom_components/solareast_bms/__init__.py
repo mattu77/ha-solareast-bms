@@ -24,6 +24,7 @@ from .const import (
 )
 from .coordinator import SolarEastCoordinator
 from .modbus import SolarEastClient
+from .soc_seed import async_seed_estimator
 
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -59,6 +60,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         entry.options.get(CONF_CAPACITY_AH, DEFAULT_CAPACITY_AH),
         entry.options.get(CONF_CELL_RESISTANCE, DEFAULT_CELL_RESISTANCE),
     )
+    await async_seed_estimator(hass, entry, coordinator.estimator)
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
     entry.async_on_unload(entry.add_update_listener(_async_reload))

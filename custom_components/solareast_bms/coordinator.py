@@ -126,14 +126,24 @@ class SolarEastCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if name == "main":
             self._values.update(decode_main(regs))
             est = self.estimator.update(
-                self._values["cell_avg_voltage"], self._values["current"], time.time()
+                self._values["cell_avg_voltage"],
+                self._values.get("cell_max_voltage"),
+                self._values["current"],
+                time.time(),
             )
             self._values["soc_estimated"] = None if est is None else round(est, 1)
             self._values["soc_voltage_estimate"] = self.estimator.info.get("voltage_estimate")
         elif name == "aux":
             self._values.update(decode_aux(regs))
+            est = self.estimator.update_energy(
+                self._values["charge_total"], self._values["discharge_total"], time.time()
+            )
+            self._values["soc_estimated"] = None if est is None else round(est, 1)
         elif name == "cells":
             self._values.update(decode_cells(regs))
+            cells = sum(1 for k, v in self._values.items() if k.startswith("cell_") and k[5:].isdigit() and v)
+            if cells:
+                self.estimator.cells = cells
         elif name == "temps":
             self._values.update(decode_temps(regs))
         elif name == "limits":

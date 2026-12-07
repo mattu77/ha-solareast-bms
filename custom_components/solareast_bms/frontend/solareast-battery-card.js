@@ -30,7 +30,7 @@ const I18N = {
     no_entity: "No SolarEast battery overview entity found. Set <code>entity</code> in the card.",
     alarms_loading: "Alarms loading", no_alarms: "No alarms", alarm_count: (n) => `${n} alarm${n === 1 ? "" : "s"}`,
     cell: "Cell", pack: "Pack", estimated: "Estimated",
-    disagree: (n) => `The BMS figure and the voltage-based estimate disagree by ${n} points.`,
+    disagree: (n) => `The BMS figure and the estimate disagree by ${n} points.`,
     voltage: "Voltage", power: "Power", current: "Current", spread: "Cell spread", temperature: "Temperature", health: "Health · cycles",
     waiting: "Waiting for the per-cell data (about three minutes after start).",
     scale_note: (lo, hi) => `Bars are cell voltages on one shared scale (${lo}–${hi}); the outlined bars are the lowest and highest cell of the stack.`,
@@ -44,7 +44,7 @@ const I18N = {
     alarms_loading: "Wczytywanie alarmów", no_alarms: "Brak alarmów",
     alarm_count: (n) => `${n} ${n === 1 ? "alarm" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "alarmy" : "alarmów"}`,
     cell: "Ogniwo", pack: "Pakiet", estimated: "Szacowane",
-    disagree: (n) => `Wskazanie BMS i szacunek z napięcia różnią się o ${n} pkt.`,
+    disagree: (n) => `Wskazanie BMS i szacunek różnią się o ${n} pkt.`,
     voltage: "Napięcie", power: "Moc", current: "Prąd", spread: "Rozrzut ogniw", temperature: "Temperatura", health: "Kondycja · cykle",
     waiting: "Oczekiwanie na dane ogniw (około trzech minut po starcie).",
     scale_note: (lo, hi) => `Słupki to napięcia ogniw we wspólnej skali (${lo}–${hi}); obramowane słupki to najniższe i najwyższe ogniwo magazynu.`,
@@ -203,7 +203,7 @@ class SolarEastBatteryCard extends HTMLElement {
 
     const est = a.soc_estimated;
     const bms = a.soc;
-    // The bar shows the BMS figure; the dashed line marks the voltage-based estimate.
+    // The bar shows the BMS figure; the dashed line marks the estimate (energy counted from the last full charge).
     const shown = bms !== null && bms !== undefined ? bms : est;
     const fillColor =
       shown === null || shown === undefined ? "var(--disabled-color, #999)"

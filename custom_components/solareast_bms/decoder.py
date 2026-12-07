@@ -296,7 +296,11 @@ OCV_TABLE: tuple[tuple[float, float], ...] = (
     (3.400, 100.0),
 )
 BAND_MV = 0.015  # uncertainty applied to the compensated cell voltage
-MAX_GAP_S = 900  # do not integrate current across longer data gaps
+EMPTY_ZONE_V = 3.20  # below this resting cell voltage the curve is steep enough to correct the estimate
+FULL_CELL_V = 3.50  # highest cell at or above this while not discharging = full
+NOMINAL_CELL_V = 3.2
+CHARGE_EFFICIENCY = 0.96  # share of the charging energy that can be taken out again
+COUNTER_WRAP_KWH = 6553.6  # the BMS energy totals are 16-bit, 0.1 kWh
 
 
 def soc_from_ocv(volts: float) -> float:
@@ -309,50 +313,129 @@ def soc_from_ocv(volts: float) -> float:
     return 100.0
 
 
+def _counter_delta(new: float, old: float) -> float:
+    """kWh between two readings of a 16-bit BMS energy total (handles the wrap)."""
+    d = new - old
+    return d + COUNTER_WRAP_KWH if d < 0 else d
+
+
 @dataclass
 class SocEstimator:
-    """Hybrid SOC estimate.
+    """SOC from the BMS's own energy totals, counted from the last full charge.
 
-    The cell voltage (corrected for the voltage rise/sag caused by the
-    current) gives a plausible SOC *band*; current integration moves the
-    estimate inside that band. Near empty and near full the band is narrow,
-    so the estimate re-anchors itself there.
+    The BMS's SOC counter drifts (it showed 91 % on a nearly empty stack), and
+    LFP voltage is flat between ~20 % and ~90 %, so neither works on its own.
+    Instead the estimate is anchored at a known point - a full charge (highest
+    cell >= 3.50 V while not discharging) or a steep part of the voltage curve
+    near empty - and moved by the accumulated charging / discharging energy the
+    BMS reports, which does not drift and keeps counting while Home Assistant
+    is down. The anchor is stored in the sensor's attributes, so restarts do
+    not lose it.
     """
 
     capacity_ah: float
     cell_resistance_mohm: float
+    cells: int = 80
     soc: float | None = None
-    last_ts: float | None = None
+    anchor_soc: float | None = None
+    anchor_charge: float | None = None  # BMS charging total at the anchor, kWh
+    anchor_discharge: float | None = None
+    anchor_time: float | None = None
+    anchor_reason: str | None = None
+    charge_total: float | None = None
+    discharge_total: float | None = None
     info: dict[str, Any] = field(default_factory=dict)
 
-    def update(self, avg_cell_v: float, current_a: float, now: float) -> float | None:
+    @property
+    def capacity_kwh(self) -> float:
+        return self.capacity_ah * self.cells * NOMINAL_CELL_V / 1000
+
+    @property
+    def anchored(self) -> bool:
+        return self.anchor_soc is not None and self.anchor_charge is not None
+
+    def set_anchor(self, soc: float, now: float, reason: str,
+                   charge: float | None = None, discharge: float | None = None) -> None:
+        """Pin the estimate to `soc` at the given (default: latest) energy totals."""
+        self.anchor_soc = min(100.0, max(0.0, soc))
+        self.anchor_charge = self.charge_total if charge is None else charge
+        self.anchor_discharge = self.discharge_total if discharge is None else discharge
+        self.anchor_time = now
+        self.anchor_reason = reason
+        self._recompute()
+
+    def restore(self, attrs: dict[str, Any]) -> bool:
+        """Take the anchor from a previous state's attributes. True if one was there."""
+        try:
+            soc = float(attrs["anchor_soc"])
+            charge = float(attrs["anchor_charge_total"])
+            discharge = float(attrs["anchor_discharge_total"])
+            when = float(attrs.get("anchor_timestamp") or 0)
+        except (KeyError, TypeError, ValueError):
+            return False
+        self.set_anchor(soc, when, str(attrs.get("anchor_reason") or "restored"), charge, discharge)
+        return True
+
+    def update_energy(self, charge_total: float, discharge_total: float, now: float) -> float | None:
+        """New readings of the BMS energy totals (kWh)."""
+        if self.charge_total is not None and (
+            _counter_delta(charge_total, self.charge_total) > 2 * self.capacity_kwh
+            or _counter_delta(discharge_total, self.discharge_total) > 2 * self.capacity_kwh
+        ):
+            # implausible jump (BMS reset or a bad read): keep the SOC, restart counting
+            self.charge_total, self.discharge_total = charge_total, discharge_total
+            if self.soc is not None:
+                self.set_anchor(self.soc, now, "counter jump")
+            return self.soc
+        self.charge_total, self.discharge_total = charge_total, discharge_total
+        self._recompute()
+        return self.soc
+
+    def update(self, avg_cell_v: float, max_cell_v: float | None, current_a: float, now: float) -> float | None:
+        """New main-block reading: re-anchor at full or near empty when possible."""
         if not avg_cell_v or avg_cell_v < 1.0:
             return self.soc
         # positive current = charging, which lifts the terminal voltage
         ocv = avg_cell_v - current_a * self.cell_resistance_mohm / 1000
         v_est = soc_from_ocv(ocv)
-        low = soc_from_ocv(ocv - BAND_MV)
-        high = soc_from_ocv(ocv + BAND_MV)
-        method = "current integration"
-        if self.soc is None:
-            self.soc = v_est
-            method = "voltage (initial)"
-        elif self.last_ts is not None and 0 < now - self.last_ts <= MAX_GAP_S:
-            self.soc += current_a * (now - self.last_ts) / 3600 / self.capacity_ah * 100
-        if self.soc < low:
-            self.soc, method = low, "voltage band (low limit)"
-        elif self.soc > high:
-            self.soc, method = high, "voltage band (high limit)"
-        self.soc = min(100.0, max(0.0, self.soc))
-        self.last_ts = now
+        low, high = soc_from_ocv(ocv - BAND_MV), soc_from_ocv(ocv + BAND_MV)
+        if self.charge_total is not None:
+            if max_cell_v is not None and max_cell_v >= FULL_CELL_V and current_a >= -1.0:
+                self.set_anchor(100.0, now, f"full (highest cell {max_cell_v:.3f} V)")
+            elif ocv <= EMPTY_ZONE_V and self.soc is not None and not low <= self.soc <= high:
+                self.set_anchor(low if self.soc < low else high, now, f"near empty (cell {ocv:.3f} V)")
+            elif not self.anchored:
+                self.set_anchor(v_est, now, "voltage only (rough until the next full charge)")
         self.info = {
             "voltage_estimate": round(v_est, 1),
-            "band_low": round(low, 1),
-            "band_high": round(high, 1),
             "compensated_cell_voltage": round(ocv, 4),
-            "method": method,
         }
+        self._recompute()
         return self.soc
+
+    def _recompute(self) -> None:
+        if not self.anchored or self.charge_total is None:
+            return  # nothing to show until there is an anchor and a reading of the totals
+        charged = _counter_delta(self.charge_total, self.anchor_charge)
+        discharged = _counter_delta(self.discharge_total, self.anchor_discharge)
+        soc = self.anchor_soc + (charged * CHARGE_EFFICIENCY - discharged) / self.capacity_kwh * 100
+        if not 0.0 <= soc <= 100.0:
+            # cannot be fuller than full or emptier than empty: re-anchor at the limit
+            soc = min(100.0, max(0.0, soc))
+            self.anchor_soc, self.anchor_charge, self.anchor_discharge = soc, self.charge_total, self.discharge_total
+        self.soc = soc
+        self.info.update(
+            {
+                "anchor_soc": round(self.anchor_soc, 2),
+                "anchor_reason": self.anchor_reason,
+                "anchor_timestamp": self.anchor_time,
+                "anchor_charge_total": self.anchor_charge,
+                "anchor_discharge_total": self.anchor_discharge,
+                "charged_since_anchor_kwh": round(charged, 1),
+                "discharged_since_anchor_kwh": round(discharged, 1),
+                "capacity_kwh": round(self.capacity_kwh, 1),
+            }
+        )
 
 
 # --- per-pack overview (used by the dashboard card) ------------------------

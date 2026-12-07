@@ -98,7 +98,7 @@ max_width: 700 # pixels or e.g. "60%"; the card stops growing there and is centr
 ```
 
 * The battery symbol is filled to the state of charge reported by the
-  **BMS**; the dashed line marks the voltage-based **estimate**, and a note
+  **BMS**; the dashed line marks the energy-counted **estimate**, and a note
   appears when the two disagree by 15 points or more.
 * One tile per pack with its voltage, state of charge, temperature range and
   a bar for each of its cells. All bars share one scale, so packs can be
@@ -142,20 +142,29 @@ assumption (the strictest low-temperature set is used while charging).
 
 The BMS counts current to track its SOC and that counter can drift a long
 way (this integration exists because a stack reported 91 % while it was
-nearly empty). The estimate works independently of that counter:
+nearly empty). LFP voltage is nearly flat between about 20 % and 90 %, so
+voltage alone cannot replace it either. The estimate combines what is
+reliable:
 
-1. The average cell voltage is corrected for the current flowing
-   (`effective cell resistance`, default 2.5 mΩ) to approximate the resting
-   voltage.
-2. An LFP voltage curve turns that into a plausible SOC **band**.
-3. Between updates the estimate follows the measured current
-   (`battery capacity`, default 98 Ah); whenever it leaves the band it is
-   pulled back to the band's edge.
+1. **Anchor at a known point.** A full charge (highest cell at or above
+   3.50 V while not discharging) sets the estimate to 100 %. Near empty,
+   where the voltage curve is steep (resting cell voltage below 3.20 V), the
+   voltage corrects the estimate.
+2. **Count energy from there** using the BMS's own *accumulated charging /
+   discharging energy* totals: charged energy × 0.96 minus discharged energy,
+   divided by the capacity (`battery capacity` × cells × 3.2 V, 25.1 kWh for
+   98 Ah and 80 cells). These totals do not drift and keep counting while
+   Home Assistant is down.
+3. **Keep the anchor.** It is stored in the sensor's attributes
+   (`anchor_soc`, `anchor_reason`, `anchored_at`, `charged_since_anchor_kwh`,
+   `discharged_since_anchor_kwh`) and read back at start-up. On the first
+   start (or after upgrading from 0.5.x) the integration looks for the last
+   full charge in the recorder history of the last 30 days; if there is
+   none it starts from the voltage curve, which is rough until the next full
+   charge.
 
-LFP voltage is nearly flat between about 20 % and 90 %, so the band is wide
-there (the attributes `band_low` / `band_high` show it) and the estimate is
-only rough. Near empty and near full the band is narrow and the estimate is
-good. Temperature is not compensated.
+The *State of charge (voltage only)* sensor still shows the plain voltage
+reading for comparison. Temperature is not compensated.
 
 ## Register map (input registers, function 4)
 

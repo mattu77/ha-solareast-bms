@@ -79,13 +79,67 @@ def test_alarms():
 def test_soc():
     assert dec.soc_from_ocv(2.4) == 0 and dec.soc_from_ocv(3.5) == 100
     assert 5 < dec.soc_from_ocv(3.171) < 12  # resting voltage seen while the BMS claimed 91 %
+
+    # real numbers: full charge on 2026-12-04 17:05, read again on 2026-12-07
     est = dec.SocEstimator(98.0, 2.5)
+    assert round(est.capacity_kwh, 1) == 25.1
+    est.update_energy(4622.7, 4667.6, 0)
+    est.update(3.42, 3.572, 2.0, 1)
+    assert est.soc == 100 and est.anchor_reason.startswith("full")
+    est.update_energy(4626.7, 4687.3, 2)
+    expected = 100 + (4.0 * dec.CHARGE_EFFICIENCY - 19.7) / est.capacity_kwh * 100
+    assert abs(est.soc - expected) < 0.01 and 36 < est.soc < 38
+    # resting on the flat part of the curve does not move it (the old estimator drifted here)
+    est.update(3.315, 3.33, 0.0, 3)
+    assert abs(est.soc - expected) < 0.01
+
+    # the anchor survives a restart through the sensor attributes
+    again = dec.SocEstimator(98.0, 2.5)
+    assert again.restore(dict(est.info))
+    again.update_energy(4626.7, 4690.3, 4)
+    assert abs(again.soc - (expected - 3.0 / est.capacity_kwh * 100)) < 0.01
+    assert not dec.SocEstimator(98.0, 2.5).restore({"soc": 55})
+
+    # 16-bit totals wrap at 6553.6 kWh
+    w = dec.SocEstimator(98.0, 2.5)
+    w.update_energy(6553.0, 100.0, 0)
+    w.set_anchor(50.0, 0, "test")
+    w.update_energy(0.5, 100.0, 1)
+    assert abs(w.soc - (50 + 1.1 * dec.CHARGE_EFFICIENCY / w.capacity_kwh * 100)) < 0.01
+
+    # near empty the steep voltage curve overrides a counted SOC that is too high
+    e = dec.SocEstimator(98.0, 2.5)
+    e.update_energy(10.0, 10.0, 0)
+    e.set_anchor(40.0, 0, "test")
+    e.update(3.10, 3.12, 0.0, 1)
+    assert e.soc < 10 and e.anchor_reason.startswith("near empty")
+    # cannot go below empty or above full
+    e.update_energy(10.0, 20.0, 2)
+    assert e.soc == 0
+    e.update_energy(60.0, 20.0, 3)
+    assert e.soc == 100
+
+    # unanchored with no history: start from the voltage curve
+    v = dec.SocEstimator(98.0, 2.5)
+    v.update(3.25, 3.26, 0.0, 0)
+    assert v.soc is None  # needs the energy totals first
+    v.update_energy(1.0, 1.0, 1)
+    v.update(3.25, 3.26, 0.0, 2)
+    assert v.soc == 20 and v.anchor_reason.startswith("voltage")
+
+    # recorded charging session: the estimate follows the energy totals upwards
+    s = dec.SocEstimator(98.0, 2.5)
+    aux = dec.decode_aux(fx["aux"])
+    charge, discharge = aux["charge_total"], aux["discharge_total"]
+    s.update_energy(charge, discharge, 0)
     out = []
-    for snap in fx["series"]:
+    for i, snap in enumerate(fx["series"]):
         d = dec.decode_main(snap["main"])
         ts = datetime.fromisoformat(snap["t"]).timestamp()
-        est.update(d["cell_avg_voltage"], d["current"], ts)
-        out.append((snap["t"][11:16], d["soc"], round(est.soc, 1), est.info["voltage_estimate"], est.info["method"]))
+        charge += max(0.0, d["current"]) * d["pack_voltage"] / 1000 * 60 / 3600 * (i > 0)
+        s.update_energy(round(charge, 1), discharge, ts)
+        s.update(d["cell_avg_voltage"], d.get("cell_max_voltage"), d["current"], ts)
+        out.append((snap["t"][11:16], d["soc"], round(s.soc, 1), s.info["voltage_estimate"], s.anchor_reason))
     for row in out[:: max(1, len(out) // 12)]:
         print("  %s  BMS %3d %%  estimated %5.1f %%  voltage-only %5.1f %%  [%s]" % row)
     assert all(0 <= r[2] <= 100 for r in out)
