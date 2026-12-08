@@ -79,8 +79,8 @@ has no such protection. The interval can be changed under *Configure*.
 
 ## Battery card
 
-The integration ships its own dashboard card and loads it automatically; no
-resource has to be added by hand.
+The integration ships its own dashboard card and registers it as a dashboard
+resource itself; nothing has to be added by hand.
 
 ![Battery card](docs/card.png)
 
