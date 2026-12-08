@@ -11,7 +11,8 @@
     "network"
   ],
   "after_dependencies": [
-    "recorder"
+    "recorder",
+    "lovelace"
   ],
   "dhcp": [
     {
