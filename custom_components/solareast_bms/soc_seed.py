@@ -1,6 +1,7 @@
 """Start the SOC estimate from what Home Assistant already knows.
 
-1. The anchor stored in the estimated-SOC sensor's last state (normal restart).
+1. The anchor stored in the estimated-SOC sensor's last state (normal restart),
+   unless it was taken from the voltage alone.
 2. Otherwise the last full charge in the recorder history (first start, or an
    upgrade from a version without anchors): the last time the highest cell
    reached FULL_CELL_V, with the BMS energy totals recorded at that moment.
@@ -23,6 +24,7 @@ from .decoder import FULL_CELL_V, SocEstimator
 
 _LOGGER = logging.getLogger(__name__)
 HISTORY_DAYS = 30
+ROUGH_REASON = "voltage only"  # start of SocEstimator's anchor_reason for a voltage-only anchor
 
 
 def _entity_id(hass: HomeAssistant, entry: ConfigEntry, key: str) -> str | None:
@@ -42,12 +44,16 @@ async def async_seed_estimator(hass: HomeAssistant, entry: ConfigEntry, est: Soc
     """Never raises; leaves the estimator unanchored when nothing is found."""
     try:
         soc_id = _entity_id(hass, entry, "soc_estimated")
-        if soc_id:
-            stored = _stored_state(hass, soc_id)
-            if stored is not None and est.restore(dict(stored.state.attributes)):
-                _LOGGER.debug("SOC estimate restored: %s", est.info)
-                return
+        stored = _stored_state(hass, soc_id) if soc_id else None
+        attrs = dict(stored.state.attributes) if stored is not None else {}
+        # an anchor taken from the voltage alone is rough: a full charge in the history is better
+        rough = str(attrs.get("anchor_reason") or "").startswith(ROUGH_REASON)
+        if attrs and not rough and est.restore(attrs):
+            _LOGGER.debug("SOC estimate restored: %s", est.info)
+            return
         await _async_seed_from_history(hass, entry, est)
+        if not est.anchored and attrs and est.restore(attrs):
+            _LOGGER.debug("SOC estimate restored (rough, no full charge in the history): %s", est.info)
     except Exception:  # noqa: BLE001 - seeding is best effort
         _LOGGER.exception("Could not seed the SOC estimate; it will start from the voltage")
 

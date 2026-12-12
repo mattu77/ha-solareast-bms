@@ -127,6 +127,10 @@ const STYLE = `
   .issue { margin-top: calc(4px * var(--k)); font-size: 0.82em; font-weight: 500; }
   .note { margin-top: calc(10px * var(--k)); font-size: 0.8em; color: var(--secondary-text-color); }
   .missing { padding: calc(8px * var(--k)); color: var(--secondary-text-color); }
+  [data-entity] { cursor: pointer; border-radius: 4px; }
+  .stat[data-entity]:hover, .legend [data-entity]:hover { background: color-mix(in srgb, var(--primary-text-color) 6%, transparent); }
+  .cell[data-entity]:hover { opacity: 1; filter: brightness(1.2); }
+  [data-entity]:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 1px; }
 `;
 
 
@@ -175,7 +179,18 @@ class SolarEastBatteryCard extends HTMLElement {
   }
 
   _render() {
-    if (!this.shadowRoot) this.attachShadow({ mode: "open" });
+    if (!this.shadowRoot) {
+      this.attachShadow({ mode: "open" });
+      // a figure with an entity of its own opens that entity's more-info dialog (history)
+      const open = (ev) => {
+        const target = ev.target.closest && ev.target.closest("[data-entity]");
+        if (!target || (ev.type === "keydown" && ev.key !== "Enter" && ev.key !== " ")) return;
+        ev.preventDefault();
+        this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId: target.dataset.entity }, bubbles: true, composed: true }));
+      };
+      this.shadowRoot.addEventListener("click", open);
+      this.shadowRoot.addEventListener("keydown", open);
+    }
     const hass = this._hass;
     const id = this._entityId();
     const st = id && hass ? hass.states[id] : undefined;
@@ -196,6 +211,12 @@ class SolarEastBatteryCard extends HTMLElement {
       return;
     }
     const a = st.attributes;
+    // attributes that open an entity's history when clicked (only entities that have a state)
+    const ents = a.entities || {};
+    const link = (key) => {
+      const eid = ents[key];
+      return eid && hass.states[eid] ? ` data-entity="${esc(eid)}" tabindex="0" role="button"` : "";
+    };
     const packs = Array.isArray(a.packs) ? a.packs : [];
     const alarms = Array.isArray(a.alarms) ? a.alarms : [];
     const worst = Math.max(0, ...alarms.map((x) => x.level), ...packs.map((p) => p.level || 0));
@@ -254,7 +275,7 @@ class SolarEastBatteryCard extends HTMLElement {
             const h = clamp(((v - base) / span) * 100, 4, 100);
             const cl = cellLevel(v);
             const color = cl ? `background:${LEVEL_COLORS[cl]};opacity:1;` : "";
-            return `<div class="cell${cls}" style="height:${h.toFixed(1)}%;${color}" title="${T.cell} ${n}: ${num(v, 3, " V")}${cl ? " – " + LEVEL_NAMES[cl] : ""}"></div>`;
+            return `<div class="cell${cls}"${link(`cell_${n}`)} style="height:${h.toFixed(1)}%;${color}" title="${T.cell} ${n}: ${num(v, 3, " V")}${cl ? " – " + LEVEL_NAMES[cl] : ""}"></div>`;
           })
           .join("");
         const temps = p.temps || [];
@@ -285,24 +306,24 @@ class SolarEastBatteryCard extends HTMLElement {
         </div>
         <div class="top">
           <div class="gauge">
-            <div class="shell">
+            <div class="shell"${link("soc")}>
               <div class="fill" style="width:calc(${clamp(shown || 0, 0, 100)}% - 4px);background:${fillColor}"></div>
               ${est === null || est === undefined ? "" : `<div class="marker" style="left:${clamp(est, 0, 100)}%"></div>`}
               <div class="big">${num(shown, 0, " %")}</div>
             </div>
             <div class="legend">
-              <span><span class="swatch" style="background:${fillColor}"></span>BMS <b>${num(bms, 0, " %")}</b></span>
-              <span><span class="dash"></span>${T.estimated} <b>${num(est, 0, " %")}</b></span>
+              <span${link("soc")}><span class="swatch" style="background:${fillColor}"></span>BMS <b>${num(bms, 0, " %")}</b></span>
+              <span${link("soc_estimated")}><span class="dash"></span>${T.estimated} <b>${num(est, 0, " %")}</b></span>
             </div>
             ${differs ? `<div class="note">${T.disagree(num(Math.abs(est - bms), 0))}</div>` : ""}
           </div>
           <div class="stats">
-            <div class="stat"><div class="k">${T.voltage}</div><div class="v">${num(a.pack_voltage, 1, " V")}</div></div>
-            <div class="stat"><div class="k">${T.power}</div><div class="v">${a.power === null || a.power === undefined ? "–" : num(a.power / 1000, 2, " kW")}</div></div>
-            <div class="stat"><div class="k">${T.current}</div><div class="v">${num(a.current, 1, " A")}</div></div>
-            <div class="stat"><div class="k">${T.spread}</div><div class="v">${num(a.cell_voltage_delta, 0, " mV")}</div></div>
-            <div class="stat"><div class="k">${T.temperature}</div><div class="v">${num(a.temp_min, 1)}–${num(a.temp_max, 1, " °C")}</div></div>
-            <div class="stat"><div class="k">${T.health}</div><div class="v">${num(a.soh, 0, " %")} · ${num(a.cycles, 0)}</div></div>
+            <div class="stat"${link("pack_voltage")}><div class="k">${T.voltage}</div><div class="v">${num(a.pack_voltage, 1, " V")}</div></div>
+            <div class="stat"${link("power")}><div class="k">${T.power}</div><div class="v">${a.power === null || a.power === undefined ? "–" : num(a.power / 1000, 2, " kW")}</div></div>
+            <div class="stat"${link("current")}><div class="k">${T.current}</div><div class="v">${num(a.current, 1, " A")}</div></div>
+            <div class="stat"${link("cell_voltage_delta")}><div class="k">${T.spread}</div><div class="v">${num(a.cell_voltage_delta, 0, " mV")}</div></div>
+            <div class="stat"${link("temp_max")}><div class="k">${T.temperature}</div><div class="v">${num(a.temp_min, 1)}–${num(a.temp_max, 1, " °C")}</div></div>
+            <div class="stat"${link("soh")}><div class="k">${T.health}</div><div class="v">${num(a.soh, 0, " %")} · ${num(a.cycles, 0)}</div></div>
           </div>
         </div>
         ${alarmRows ? `<div class="alarms">${alarmRows}</div>` : ""}

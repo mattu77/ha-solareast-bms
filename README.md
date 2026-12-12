@@ -118,7 +118,12 @@ gauge, the figures and any alarms, without the pack tiles. It takes the same
 options; `details: false` on the normal card does the same.
 
 The card reads everything from the `Battery overview` sensor, whose large
-attributes are excluded from the recorder.
+attributes are excluded from the recorder. Clicking the gauge, a figure or a
+cell bar opens the history of that value's own sensor (a cell bar only when
+its diagnostic cell-voltage sensor is enabled).
+
+**Note:** Home Assistant 2026.12 or newer needs 0.6.2 or later; with older
+versions of this integration the estimated SOC is not restored after a restart.
 
 ## Alarms
 
@@ -161,7 +166,8 @@ reliable:
    start (or after upgrading from 0.5.x) the integration looks for the last
    full charge in the recorder history of the last 30 days; if there is
    none it starts from the voltage curve, which is rough until the next full
-   charge.
+   charge. A stored anchor that came from the voltage alone is replaced by a
+   full charge from the history when there is one.
 
 The *State of charge (voltage only)* sensor still shows the plain voltage
 reading for comparison. Temperature is not compensated.

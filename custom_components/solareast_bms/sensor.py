@@ -254,6 +254,13 @@ class AlarmLevelSensor(SolarEastEntity, SensorEntity):
         return attrs
 
 
+# Figures of the battery card that have an entity of their own (cell_<n> are added per cell).
+OVERVIEW_ENTITY_KEYS = (
+    "pack_voltage", "power", "current", "cell_voltage_delta", "temp_max", "temp_min",
+    "soh", "cycles", "soc", "soc_estimated",
+)
+
+
 class OverviewSensor(SolarEastEntity, SensorEntity):
     """Carries the whole battery picture in its attributes for the dashboard card."""
 
@@ -263,7 +270,7 @@ class OverviewSensor(SolarEastEntity, SensorEntity):
     _attr_options = ["charging", "discharging", "standing"]
     _attr_translation_key = "battery_state"
     # Large and fast-changing: keep it out of the recorder database.
-    _unrecorded_attributes = frozenset({"packs", "alarms", "cell_limits"})
+    _unrecorded_attributes = frozenset({"packs", "alarms", "cell_limits", "entities"})
 
     def __init__(self, coordinator: SolarEastCoordinator) -> None:
         super().__init__(coordinator, "overview")
@@ -274,4 +281,19 @@ class OverviewSensor(SolarEastEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        return {"solareast_overview": True, **(self.coordinator.data.get("overview") or {})}
+        return {
+            "solareast_overview": True,
+            **(self.coordinator.data.get("overview") or {}),
+            "entities": self._entities(),
+        }
+
+    def _entities(self) -> dict[str, str]:
+        """The entity ids of the figures the card shows, so it can open their history."""
+        registry = er.async_get(self.hass)
+        serial = self.coordinator.config_entry.unique_id or self.coordinator.config_entry.entry_id
+        keys = [*OVERVIEW_ENTITY_KEYS, *(k for k in self.coordinator.data if k.startswith("cell_") and k[5:].isdigit())]
+        found = {}
+        for key in keys:
+            if entity_id := registry.async_get_entity_id("sensor", DOMAIN, f"{serial}_{key}"):
+                found[key] = entity_id
+        return found
