@@ -30,12 +30,20 @@ def _entity_id(hass: HomeAssistant, entry: ConfigEntry, key: str) -> str | None:
     return er.async_get(hass).async_get_entity_id("sensor", entry.domain, f"{serial}_{key}")
 
 
+def _stored_state(hass: HomeAssistant, entity_id: str):
+    """The entity's state saved at the last shutdown (API changed in HA 2026.12)."""
+    data = async_get_restore_state(hass)
+    if hasattr(data, "async_get_stored_state"):
+        return data.async_get_stored_state(entity_id)
+    return data.last_states.get(entity_id)
+
+
 async def async_seed_estimator(hass: HomeAssistant, entry: ConfigEntry, est: SocEstimator) -> None:
     """Never raises; leaves the estimator unanchored when nothing is found."""
     try:
         soc_id = _entity_id(hass, entry, "soc_estimated")
         if soc_id:
-            stored = async_get_restore_state(hass).last_states.get(soc_id)
+            stored = _stored_state(hass, soc_id)
             if stored is not None and est.restore(dict(stored.state.attributes)):
                 _LOGGER.debug("SOC estimate restored: %s", est.info)
                 return
