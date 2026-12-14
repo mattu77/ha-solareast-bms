@@ -50,7 +50,10 @@ def validate(name: str, r: list[int]) -> bool:
             500 <= r[8] <= 8000  # pack voltage 50-800 V
             and abs(r[9] - CURRENT_OFFSET) <= 5000  # +-500 A
             and r[11] <= 100
-            and 1500 <= r[60] <= 4500  # average cell 1.5-4.5 V
+            # lowest <= average <= highest cell, all 1.5-4.5 V: right after the BMS
+            # restarts it answers before its cell readings are in (lowest 0 V,
+            # average 2.2 V), which read as a nearly empty battery
+            and 1500 <= r[45] <= r[60] <= r[30] <= 4500
         )
     if name == "aux":
         return 500 <= r[89] <= 8000 and 500 <= r[90] <= 8000  # the two voltage readings

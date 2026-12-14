@@ -49,6 +49,12 @@ def test_validate():
     assert not dec.validate("main", fx["aux"]) and not dec.validate("aux", fx["main"])
     assert not dec.validate("main", (fx["cells"] + [0] * 100)[:100])
     assert not dec.validate("trip", fx["main"][:73])
+    # first answer after a BMS restart: lowest cell 0, average 2.226 V (seen 2026-12-14)
+    partial = list(fx["main"])
+    partial[45], partial[60], partial[30] = 0, 2226, 3340
+    assert not dec.validate("main", partial)
+    partial[45] = 3330
+    assert not dec.validate("main", partial)  # average below the lowest cell
     # register 187 is the single-discharge counter, not a high word
     aux = list(fx["aux"]); aux[86], aux[87] = 0, 12
     d = dec.decode_aux(aux)
